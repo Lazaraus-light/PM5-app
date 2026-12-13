@@ -1,0 +1,14 @@
+# gitleaks config: the built-in rules, plus one rule per token type this repo
+# uses that the defaults don't catch. Used by CI (Secret scan) and pre-commit.
+title = "gitleaks config"
+
+[extend]
+useDefault = true
+
+# Example of a custom rule. Copy, adapt and uncomment for each token type:
+#
+# [[rules]]
+# id = "discord-bot-token"
+# description = "Discord bot token"
+# regex = '''[MN][A-Za-z\d]{23,25}\.[\w-]{6}\.[\w-]{27,38}'''
+# keywords = ["discord"]

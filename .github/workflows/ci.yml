@@ -1,0 +1,76 @@
+# One job per required check, so a failure shows exactly which check broke.
+# The job names below must match the contexts in .github/rulesets/protect-main.json.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run project checks
+        run: ./scripts/check.sh
+
+  secret-scan:
+    name: Secret scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history
+          persist-credentials: false
+      - name: Install gitleaks (pinned version + checksum)
+        run: .github/scripts/install-tool.sh gitleaks
+      - name: Scan full history
+        run: gitleaks git --redact --verbose --config .gitleaks.toml --log-opts=--all .
+
+  workflow-lint:
+    name: Workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require actions pinned to commit SHAs
+        run: .github/scripts/check-pinned.sh
+      - name: Install actionlint (pinned version + checksum)
+        run: .github/scripts/install-tool.sh actionlint
+      - name: actionlint
+        run: actionlint -color
+      - name: Install zizmor (hash-pinned)
+        run: |
+          set -euo pipefail
+          req=.github/tools/zizmor-requirements.txt
+          if ! grep -q '^zizmor==' "$req"; then
+            echo "::error::zizmor is not pinned. Run scripts/pin.sh --tools and commit $req."
+            exit 1
+          fi
+          python3 -m venv "$RUNNER_TEMP/zizmor"
+          "$RUNNER_TEMP/zizmor/bin/pip" install --quiet --require-hashes --no-deps --only-binary :all: -r "$req"
+      - name: zizmor
+        env:
+          GH_TOKEN: ${{ github.token }} # enables online audits (impostor commits, known-vulnerable actions)
+        run: '"$RUNNER_TEMP/zizmor/bin/zizmor" .'

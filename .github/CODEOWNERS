@@ -1,0 +1,4 @@
+# Requests a review from the owner on every PR. Reviews aren't required to merge
+# (the ruleset asks for 0 approvals); this just makes sure you're notified.
+# For an organization, use a team instead, e.g. @org/maintainers.
+* @__OWNER__

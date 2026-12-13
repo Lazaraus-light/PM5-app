@@ -1,0 +1,61 @@
+# Every PR must come from a branch named <issue-number>-slug, the issue must be
+# open, and the PR description must close it ("Closes #N"). Dependabot is exempt.
+name: PR policy
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions: {}
+
+concurrency:
+  group: pr-policy-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  policy:
+    name: PR policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Check branch name and linked issue
+        # Untrusted PR text only reaches the script through env, never ${{ }}.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+
+          if [[ "$PR_AUTHOR" == "dependabot[bot]" ]]; then
+            echo "Dependabot PR: branch and issue rules do not apply."
+            exit 0
+          fi
+
+          branch_re='^([0-9]+)-[a-z0-9]+(-[a-z0-9]+)*$'
+          if [[ ! "$HEAD_REF" =~ $branch_re ]]; then
+            fail "Branch '$HEAD_REF' must be named <issue-number>-short-slug, e.g. 42-fix-login-redirect."
+          fi
+          issue="${BASH_REMATCH[1]}"
+
+          if ! info=$(gh api "repos/$REPO/issues/$issue" --jq '[.state, (.pull_request != null)] | @tsv' 2>/dev/null); then
+            fail "Issue #$issue (from the branch name) does not exist."
+          fi
+          state="${info%%$'\t'*}"
+          is_pr="${info##*$'\t'}"
+          [[ "$is_pr" == "false" ]] || fail "#$issue is a pull request, not an issue."
+          [[ "$state" == "open" ]] || fail "Issue #$issue is $state. Branch from an open issue."
+
+          link_re="(^|[^[:alnum:]_])(close[sd]?|fix(e[sd])?|resolve[sd]?):?[[:space:]]+#${issue}([^0-9]|$)"
+          shopt -s nocasematch
+          if [[ ! "$PR_BODY" =~ $link_re ]]; then
+            fail "The PR description must contain 'Closes #$issue' (matching the branch name)."
+          fi
+
+          echo "OK: branch '$HEAD_REF' closes open issue #$issue."

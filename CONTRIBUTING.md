@@ -1,0 +1,83 @@
+# Contributing
+
+Related documentation: [README](README.md) · [SECURITY](SECURITY.md)
+
+This is the single process document for the repo: how changes get from an idea to `main`.
+
+## Workflow: issue → branch → PR → auto-merge
+
+1. **Open an issue** describing the change (bug or feature form).
+2. **Branch from `main`** named `<issue-number>-short-slug`:
+   ```sh
+   git switch main && git pull
+   git switch -c 42-fix-login-redirect
+   ```
+3. **Open a PR** whose description contains `Closes #42`. The PR template already has the line.
+4. **Checks run.** Once all required checks pass and the branch is up to date with `main`,
+   the PR is squash-merged automatically and the branch is deleted.
+
+Nothing can be pushed to `main` directly, and `main` can't be force-pushed or deleted.
+
+### Stopping auto-merge
+
+Any of these stops a PR from merging by itself: the `no-automerge` label, a title starting
+with `WIP:` or `[WIP]`, or marking the PR as a draft. Undo it to turn auto-merge back on.
+
+### Dependabot
+
+Dependabot PRs are exempt from the branch-name and issue rules. They auto-merge like any
+other PR once checks pass, so add `no-automerge` to any update you want to review first.
+
+## Required checks
+
+These names are listed in `.github/rulesets/protect-main.json` and must match the job names.
+
+| Check | Workflow | What it does |
+|---|---|---|
+| PR policy | `pr-policy.yml` | Branch is `<issue>-slug`, the issue is open, the PR says `Closes #<issue>` |
+| Checks | `ci.yml` | Runs `scripts/check.sh`: this project's lint, type checks and tests |
+| Secret scan | `ci.yml` | gitleaks over the full git history |
+| Workflow lint | `ci.yml` | Actions pinned to SHAs, `actionlint`, `zizmor` |
+
+To add a required check: add the job, add its `name` to the ruleset file, then run
+`scripts/setup-github.sh --settings-only`.
+
+## Running checks locally
+
+```sh
+pipx install pre-commit && pre-commit install   # once per clone
+pre-commit run --all-files                       # same hooks as on commit
+scripts/check.sh                                 # same as the "Checks" job
+```
+
+The pre-commit hooks refuse commits on `main` and catch private keys, secrets, large
+files, merge-conflict markers and whitespace problems.
+
+## Rules for workflows
+
+Every workflow in `.github/workflows/` follows these, and **Workflow lint** enforces most of them:
+
+- **Pinned actions:** each `uses:` is pinned to a full commit SHA with the version in a comment.
+  Run `scripts/pin.sh --actions` after adding one.
+- **Least privilege:** top-level `permissions: {}`, each job asks only for what it needs, and
+  checkouts use `persist-credentials: false`.
+- **Limits:** every job has `timeout-minutes`, and `concurrency` stops overlapping runs and deploys.
+- **Untrusted text:** PR titles, bodies and branch names reach scripts only through `env:`,
+  never directly inside `${{ }}` in a `run:` block.
+- **Downloaded tools:** pinned to a version and verified against a SHA-256 (`.github/tools.lock`).
+- **Secrets:** kept in environments that only the default branch can deploy from, and passed to
+  servers over stdin, never as command-line arguments.
+
+## Documentation
+
+The README and any guides are updated **in the same PR** as the change they describe.
+
+## Troubleshooting
+
+- **PR policy fails:** check the branch name (`42-some-slug`, lowercase), that issue #42 is open,
+  and that the description says `Closes #42`. Editing the description re-runs the check.
+- **PR doesn't merge:** check for `no-automerge`, a `WIP` title or draft status, and that the
+  branch is up to date with `main` (use the "Update branch" button).
+- **Workflows didn't run on `main` after an auto-merge:** merges made with the built-in token
+  don't trigger other workflows. Set an `AUTOMERGE_TOKEN` secret (see `automerge.yml`).
+- **"Not pinned" or "PIN_ME" errors:** run `scripts/pin.sh` and commit the result.

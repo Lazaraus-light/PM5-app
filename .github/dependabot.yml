@@ -1,0 +1,39 @@
+# Weekly grouped updates. Dependabot PRs are exempt from the PR policy and auto-merge
+# once the required checks pass (add the `no-automerge` label to stop one).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7 # wait a week after a release: bad releases are usually pulled by then
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+    labels: [dependencies, github-actions]
+
+  # Add one block per ecosystem this repo uses, for example:
+  #
+  # - package-ecosystem: npm        # or pip, uv, cargo, gomod, composer, maven, nuget, ...
+  #   directory: /
+  #   schedule:
+  #     interval: weekly
+  #   cooldown:
+  #     default-days: 7
+  #   groups:
+  #     production:
+  #       dependency-type: production
+  #     development:
+  #       dependency-type: development
+  #   labels: [dependencies]
+  #
+  # - package-ecosystem: docker
+  #   directory: /
+  #   schedule:
+  #     interval: weekly
+  #   cooldown:
+  #     default-days: 7
+  #   labels: [dependencies]

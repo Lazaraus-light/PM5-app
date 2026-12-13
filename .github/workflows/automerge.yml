@@ -1,0 +1,58 @@
+# Turns on GitHub's native auto-merge (squash) for every PR from this repo, so it
+# merges by itself once the required checks pass. Re-running is harmless.
+# Opt out with the `no-automerge` label, a `WIP:` / `[WIP]` title, or a draft PR.
+#
+# Uses the AUTOMERGE_TOKEN secret if set, otherwise the built-in token. With the
+# built-in token, the merge commit does NOT trigger `push` workflows on main
+# (GitHub's anti-recursion rule). Set AUTOMERGE_TOKEN (a fine-grained PAT with
+# Contents + Pull requests: read/write on this repo) if anything must run after merge.
+name: Auto-merge
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, converted_to_draft, labeled, unlabeled, edited, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  automerge:
+    name: Auto-merge
+    # Never for PRs from forks.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      # The merge runs with this token: without issue access, "Closes #N" silently
+      # leaves the issue open.
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Enable or disable auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMERGE_TOKEN || github.token }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
+          LABELS_JSON: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -euo pipefail
+          wip_re='^(WIP:|\[WIP\])'
+          reason=""
+          if [[ "$IS_DRAFT" == "true" ]]; then reason="draft PR"; fi
+          if [[ "$PR_TITLE" =~ $wip_re ]]; then reason="WIP title"; fi
+          if grep -q '"no-automerge"' <<<"$LABELS_JSON"; then reason="no-automerge label"; fi
+
+          if [[ -n "$reason" ]]; then
+            echo "Auto-merge off ($reason)."
+            gh pr merge --disable-auto "$PR_URL" 2>/dev/null || true
+            exit 0
+          fi
+
+          # If checks already passed, enabling auto-merge can fail; merge directly then.
+          gh pr merge --auto --squash "$PR_URL" || gh pr merge --squash "$PR_URL"
+          echo "Auto-merge (squash) enabled."

@@ -1,0 +1,35 @@
+name: Feature request
+description: Suggest a new feature or an improvement.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: "**Don't paste secrets** (tokens, passwords, keys, `.env` contents)."
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should happen? Include who would use it.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: textarea
+    id: privacy-security
+    attributes:
+      label: Privacy / security impact
+      description: New data collected or stored, new permissions, new external services? Write "none" if not.
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: How will we know this is finished?

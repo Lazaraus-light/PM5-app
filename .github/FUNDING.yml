@@ -1,0 +1,5 @@
+# Shows a Sponsor button on the repo, with the same links as the other projects.
+# Delete this file in a repo that shouldn't ask for support.
+github:
+patreon: Gramzon
+ko_fi: gramzon
