@@ -14,3 +14,17 @@ Thumbs.db
 *.swp
 
 # Add language-specific ignores below (build output, dependencies, caches).
+
+# Android / Gradle
+.gradle/
+.kotlin/
+build/
+local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+captures/
+.cxx/
+*.iml
+*.log

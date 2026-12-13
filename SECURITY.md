@@ -5,7 +5,7 @@ Related documentation: [README](README.md) · [CONTRIBUTING](CONTRIBUTING.md)
 ## Reporting a vulnerability
 
 Please **don't open a public issue.** Report privately through GitHub:
-**[Security → Report a vulnerability](https://github.com/__OWNER__/__REPO__/security/advisories/new)**.
+**[Security → Report a vulnerability](https://github.com/Lazaraus-light/PM5-app/security/advisories/new)**.
 
 Include what you found, how to reproduce it, and what an attacker could do with it.
 You'll get an acknowledgement as soon as possible, and a fix or mitigation plan once
@@ -19,7 +19,9 @@ Only the latest release (or the default branch, if there are no releases) gets s
 
 | Issue | Impact | Status | Tracking |
 |---|---|---|---|
-| _None known_ | | | |
+| BWM BLE pairing is off by default (upstream firmware), so anyone in range can connect to the PM5 | Unauthorised use of the Proxmark nearby | Mitigation documented: `pm5 bwm ble pairing --on -k <passkey>` ([usage](docs/usage.md#secure-the-bwm-first)) | Upstream default |
+| Release APKs are signed with the debug key unless `PM5_KEYSTORE` is configured | A different build signed with a debug key could install over it | Configure a release key for shared builds ([building](docs/building.md#signing)) | — |
+| The bridge between the client and BLE is a local abstract socket | Other apps could try to connect to it | Name is random per connection and peers with another uid are rejected (`ClientBridge`) | Mitigated |
 
 ## If a token or secret leaks
 

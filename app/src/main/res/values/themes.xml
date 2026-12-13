@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.PM5" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorOnPrimary">#FF00201A</item>
+        <item name="colorSecondaryContainer">#FF1F3A35</item>
+        <item name="colorOnSecondaryContainer">#FFB7EFE2</item>
+        <item name="android:colorBackground">@color/term_bg</item>
+        <item name="colorSurface">@color/bar_bg</item>
+    </style>
+
+    <style name="TextAppearance.PM5.Subtitle" parent="TextAppearance.Material3.BodySmall">
+        <item name="android:textColor">@color/term_dim</item>
+    </style>
+</resources>

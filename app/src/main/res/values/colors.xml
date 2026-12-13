@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="term_bg">#FF0B0E11</color>
+    <color name="term_fg">#FFE6E6E6</color>
+    <color name="term_dim">#FF9AA4AE</color>
+    <color name="bar_bg">#FF151A20</color>
+    <color name="accent">#FF35C2A5</color>
+    <color name="status_idle">#FF3A434D</color>
+    <color name="status_busy">#FFE0A93B</color>
+    <color name="status_ok">#FF35C2A5</color>
+</resources>

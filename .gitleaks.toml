@@ -12,3 +12,10 @@ useDefault = true
 # description = "Discord bot token"
 # regex = '''[MN][A-Za-z\d]{23,25}\.[\w-]{6}\.[\w-]{27,38}'''
 # keywords = ["discord"]
+
+# Android signing material must never be committed (also covered by .gitignore).
+[[rules]]
+id = "android-keystore-password"
+description = "Android keystore / key password assigned in a build file or env file"
+regex = '''(?im)(?:(?:storePassword|keyPassword)\s*=\s*"[^"$\s]{6,}"|^\s*(?:export\s+)?PM5_KEY(?:STORE)?_PASSWORD=[^\s#$]{6,})'''
+keywords = ["password"]

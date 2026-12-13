@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PM5 App</string>
+    <string name="empty_title">Proxmark5</string>
+    <string name="empty_detail">Connect to the Battery Wireless Module over Bluetooth to get the full Iceman client.</string>
+    <string name="connect_ble">Connect (Bluetooth)</string>
+    <string name="connect_wifi">Connect over Wi-Fi…</string>
+    <string name="offline_client">Offline client</string>
+    <string name="reconnect_to">Reconnect to %1$s</string>
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="restart_client">Restart client</string>
+    <string name="quick_commands">Quick commands</string>
+    <string name="files">Files</string>
+    <string name="import_files">Import files…</string>
+    <string name="font_up">Larger text</string>
+    <string name="font_down">Smaller text</string>
+    <string name="about">About</string>
+    <string name="share">Share</string>
+    <string name="delete">Delete</string>
+    <string name="delete_confirm">Delete %1$s?</string>
+    <string name="no_files">No dumps or traces yet. Files saved by the client appear here.</string>
+    <plurals name="imported">
+        <item quantity="one">Imported %1$d file into the client home folder</item>
+        <item quantity="other">Imported %1$d files into the client home folder</item>
+    </plurals>
+    <string name="paired">paired</string>
+    <string name="scan_title">Select your Proxmark5</string>
+    <string name="scan_hint">Scanning… Make sure the BWM is switched on and BLE is enabled (pm5 bwm ble on).</string>
+    <string name="bt_unavailable">Bluetooth LE is not available</string>
+    <string name="perm_denied">Bluetooth permission is required to talk to the Proxmark5</string>
+    <string name="status_idle">Not connected</string>
+    <string name="status_offline">Offline client</string>
+    <string name="preparing_files">Preparing client files (first run)…</string>
+    <string name="client_exited">Client exited. Use Restart client to start it again.</string>
+    <string name="no_client">The client is not running</string>
+    <string name="wifi_help">Host and port of the BWM TCP server. When connected to the BWM\'s own access point this is 192.168.4.1:18888; on your network use the IP shown by "pm5 bwm wifi status".</string>
+    <string name="notif_channel">Proxmark connection</string>
+    <string name="notif_ble">Proxmark5 via Bluetooth %1$s</string>
+    <string name="notif_wifi">Proxmark5 via Wi-Fi %1$s</string>
+    <string name="notif_offline">Proxmark client (offline)</string>
+    <string name="about_text">Version %1$s (%2$s)\nBundled Iceman client: %3$s\n\nRuns the RfidResearchGroup (Iceman) proxmark3 client on your phone and bridges it to the Proxmark5 BWM over Bluetooth LE (GATT service AE86 / characteristic AE88).\n\nTips:\n• Ctrl-C and ABORT send Enter, which stops long-running commands.\n• Pinch to zoom the terminal.\n• Dumps and traces are saved in the app\'s home folder; use Files to share them.\n\nFlash the Proxmark5 with firmware built from the same Iceman revision (compare with hw version).\n\nLicensed under GPL-3.0. Uses the proxmark3 client (GPL-3.0) and Termux terminal libraries (Apache-2.0).</string>
+</resources>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item
+        android:id="@+id/action_connect"
+        android:icon="@drawable/ic_bluetooth"
+        android:title="@string/connect_ble"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_commands"
+        android:title="@string/quick_commands" />
+    <item
+        android:id="@+id/action_disconnect"
+        android:title="@string/disconnect" />
+    <item
+        android:id="@+id/action_restart"
+        android:title="@string/restart_client" />
+    <item
+        android:id="@+id/action_wifi"
+        android:title="@string/connect_wifi" />
+    <item
+        android:id="@+id/action_offline"
+        android:title="@string/offline_client" />
+    <item
+        android:id="@+id/action_files"
+        android:title="@string/files" />
+    <item
+        android:id="@+id/action_import"
+        android:title="@string/import_files" />
+    <item
+        android:id="@+id/action_font_up"
+        android:title="@string/font_up" />
+    <item
+        android:id="@+id/action_font_down"
+        android:title="@string/font_down" />
+    <item
+        android:id="@+id/action_about"
+        android:title="@string/about" />
+</menu>

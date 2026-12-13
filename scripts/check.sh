@@ -1,15 +1,37 @@
 #!/usr/bin/env bash
 # Project checks. CI runs this as the required "Checks" job, and you can run it
-# locally before pushing. Add this repo's lint / type-check / test commands below.
-# Keeping them here (instead of in ci.yml) means the required check name never
-# changes, whatever language the repo uses.
+# locally before pushing. Keeping them here (instead of in ci.yml) means the
+# required check name never changes.
+#
+# What runs:
+#   1. shell syntax of the build scripts
+#   2. JVM unit tests, including UpstreamContractTest, which compiles
+#      tools/pm3-contract/contract.c against the pinned proxmark3 headers and
+#      checks the PM5/BWM protocol assumptions byte for byte
+#   3. Android lint
+#   4. a debug APK build (cross-compiles the proxmark3 client, arm64 only to keep CI fast)
+#
+# On-device end-to-end tests need an emulator or phone: see docs/testing.md.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
-# Examples, uncomment what fits:
-#   npm ci && npm run lint && npm test
-#   python -m pip install -e '.[dev]' && ruff check . && mypy . && pytest
-#   go vet ./... && go test ./...
-#   cargo clippy -- -D warnings && cargo test
+if [[ ! -f third_party/proxmark3/client/CMakeLists.txt ]]; then
+  echo "Fetching the proxmark3 submodule..."
+  git submodule update --init --depth 1 third_party/proxmark3
+fi
 
-echo "No project checks configured yet: add them to scripts/check.sh."
+echo "== shell syntax"
+for f in scripts/*.sh; do bash -n "$f"; done
+
+echo "== unit tests, lint, debug build"
+./gradlew --no-daemon --console=plain \
+  -Ppm3.abis="${PM3_ABIS:-arm64-v8a}" \
+  testDebugUnitTest lintDebug assembleDebug
+
+apk=app/build/outputs/apk/debug/app-debug.apk
+echo "== APK sanity: $apk"
+listing="$(unzip -l "$apk")"   # captured first: grep -q + pipefail would SIGPIPE unzip
+for f in lib/arm64-v8a/libproxmark3.so lib/arm64-v8a/libtermux.so assets/pm3/index.txt assets/pm3/version.txt; do
+  grep -qF "$f" <<<"$listing" || { echo "missing from APK: $f"; exit 1; }
+done
+echo "All checks passed."

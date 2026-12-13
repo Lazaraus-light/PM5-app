@@ -1,0 +1,551 @@
+package io.github.lazaraus.pm5app
+
+import android.Manifest
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.IBinder
+import android.provider.OpenableColumns
+import android.text.InputType
+import android.util.Log
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.Menu
+import android.view.MenuItem
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.widget.ArrayAdapter
+import android.widget.EditText
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.content.edit
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.termux.terminal.TerminalEmulator
+import com.termux.terminal.TerminalSession
+import com.termux.terminal.TerminalSessionClient
+import com.termux.view.TerminalViewClient
+import io.github.lazaraus.pm5app.ble.BwmBleLink
+import io.github.lazaraus.pm5app.ble.BwmScanner
+import io.github.lazaraus.pm5app.ble.FoundDevice
+import io.github.lazaraus.pm5app.client.ClientRuntime
+import io.github.lazaraus.pm5app.databinding.ActivityMainBinding
+import java.io.File
+
+class MainActivity : AppCompatActivity(), Pm5Service.Ui {
+
+    companion object {
+        private const val TAG = "PM5"
+        private const val PREFS = "pm5"
+        private const val KEY_LAST_ADDR = "last_addr"
+        private const val KEY_LAST_NAME = "last_name"
+        private const val KEY_WIFI = "wifi_target"
+        private const val KEY_FONT = "font_sp"
+        private const val DEFAULT_WIFI = "192.168.4.1:18888"
+
+        /** One-tap commands. Tapping runs the command in the client. */
+        private val QUICK_COMMANDS = listOf(
+            "hw version", "hw status", "hw tune", "hw ping",
+            "pm5", "pm5 bwm", "pm5 bwm ble status", "pm5 bwm name", "pm5 bwm idle", "pm5 bwm powersave",
+            "auto", "hf search", "lf search",
+            "hf 14a info", "hf mf info", "hf mf autopwn", "hf mfu info", "hf mfdes info",
+            "hf iclass info", "hf 15 info", "lf em 410x reader", "lf hid reader", "lf t55xx detect",
+            "trace list -t 14a", "prefs show", "help",
+        )
+    }
+
+    private lateinit var b: ActivityMainBinding
+    private var service: Pm5Service? = null
+    private var ctrlLatched = false
+    private lateinit var ctrlKey: TextView
+    private var fontSp = 12f
+
+    private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
+
+    // ---- service binding ------------------------------------------------------
+
+    private val conn = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName, binder: IBinder) {
+            val s = (binder as Pm5Service.LocalBinder).service
+            service = s
+            s.ui = this@MainActivity
+            onSessionChanged(s.session)
+        }
+
+        override fun onServiceDisconnected(name: ComponentName) { service = null }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        bindService(Intent(this, Pm5Service::class.java), conn, BIND_AUTO_CREATE)
+    }
+
+    override fun onStop() {
+        service?.ui = null
+        runCatching { unbindService(conn) }
+        service = null
+        super.onStop()
+    }
+
+    // ---- lifecycle -----------------------------------------------------------------
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        b = ActivityMainBinding.inflate(layoutInflater)
+        setContentView(b.root)
+        setSupportActionBar(b.toolbar)
+
+        ViewCompat.setOnApplyWindowInsetsListener(b.root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.updatePadding(left = bars.left, top = bars.top, right = bars.right, bottom = maxOf(bars.bottom, ime.bottom))
+            WindowInsetsCompat.CONSUMED
+        }
+
+        fontSp = prefs.getFloat(KEY_FONT, 12f)
+        b.terminal.setTerminalViewClient(viewClient)
+        applyFont()
+        buildExtraKeys()
+
+        b.btnScan.setOnClickListener { startBleFlow() }
+        b.btnWifi.setOnClickListener { askWifiTarget() }
+        b.btnOffline.setOnClickListener { service?.startOffline() }
+        b.btnReconnect.setOnClickListener {
+            val addr = prefs.getString(KEY_LAST_ADDR, null) ?: return@setOnClickListener
+            ensureBlePermissions { service?.connectBle(addr, prefs.getString(KEY_LAST_NAME, "Proxmark5")!!) }
+        }
+        refreshEmptyState()
+    }
+
+    private fun refreshEmptyState() {
+        val last = prefs.getString(KEY_LAST_ADDR, null)
+        b.btnReconnect.visibility = if (last != null) View.VISIBLE else View.GONE
+        if (last != null) b.btnReconnect.text = getString(R.string.reconnect_to, prefs.getString(KEY_LAST_NAME, "Proxmark5"))
+    }
+
+    // ---- Pm5Service.Ui ---------------------------------------------------------------
+
+    override fun onStatus(status: Pm5Service.Status) {
+        runOnUiThread {
+            val head = when (status.mode) {
+                Pm5Service.Mode.NONE -> getString(R.string.status_idle)
+                Pm5Service.Mode.BLE -> "BLE · ${status.target ?: ""}"
+                Pm5Service.Mode.WIFI -> "Wi-Fi · ${status.target ?: ""}"
+                Pm5Service.Mode.OFFLINE -> getString(R.string.status_offline)
+            }
+            b.toolbar.subtitle = if (status.mode == Pm5Service.Mode.NONE) head else "$head — ${status.detail}"
+            val color = when {
+                status.mode == Pm5Service.Mode.NONE -> R.color.status_idle
+                status.mode == Pm5Service.Mode.BLE && status.linkState == BwmBleLink.State.READY -> R.color.status_ok
+                status.mode == Pm5Service.Mode.BLE -> R.color.status_busy
+                status.clientRunning -> R.color.status_ok
+                else -> R.color.status_busy
+            }
+            b.statusStrip.setBackgroundColor(ContextCompat.getColor(this, color))
+            b.progress.visibility = if (status.preparing || (status.mode == Pm5Service.Mode.BLE && service?.session == null)) View.VISIBLE else View.GONE
+            b.emptyDetail.text = when {
+                status.preparing -> getString(R.string.preparing_files)
+                status.mode == Pm5Service.Mode.BLE && service?.session == null -> status.detail
+                else -> getString(R.string.empty_detail)
+            }
+            window.apply {
+                if (status.clientRunning) addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            }
+            invalidateOptionsMenu()
+        }
+    }
+
+    override fun onSessionChanged(session: TerminalSession?) {
+        runOnUiThread {
+            if (session != null) {
+                b.terminal.attachSession(session)
+                b.emptyState.visibility = View.GONE
+                b.terminal.requestFocus()
+            } else {
+                b.emptyState.visibility = View.VISIBLE
+                refreshEmptyState()
+            }
+        }
+    }
+
+    override val sessionClient = object : TerminalSessionClient {
+        override fun onTextChanged(s: TerminalSession) { b.terminal.onScreenUpdated() }
+        override fun onTitleChanged(s: TerminalSession) {}
+        override fun onSessionFinished(s: TerminalSession) {
+            Toast.makeText(this@MainActivity, R.string.client_exited, Toast.LENGTH_SHORT).show()
+            invalidateOptionsMenu()
+        }
+        override fun onCopyTextToClipboard(s: TerminalSession, text: String) {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("pm3", text))
+        }
+        override fun onPasteTextFromClipboard(s: TerminalSession?) {
+            val text = getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)
+            if (!text.isNullOrEmpty()) s?.emulator?.paste(text.toString())
+        }
+        override fun onBell(s: TerminalSession) {}
+        override fun onColorsChanged(s: TerminalSession) { b.terminal.invalidate() }
+        override fun onTerminalCursorStateChange(state: Boolean) {}
+        override fun getTerminalCursorStyle(): Int = TerminalEmulator.DEFAULT_TERMINAL_CURSOR_STYLE
+        override fun logError(tag: String?, message: String?) { Log.e(tag, message ?: "") }
+        override fun logWarn(tag: String?, message: String?) { Log.w(tag, message ?: "") }
+        override fun logInfo(tag: String?, message: String?) { Log.i(tag, message ?: "") }
+        override fun logDebug(tag: String?, message: String?) { Log.d(tag, message ?: "") }
+        override fun logVerbose(tag: String?, message: String?) { Log.v(tag, message ?: "") }
+        override fun logStackTraceWithMessage(tag: String?, message: String?, e: Exception?) { Log.e(tag, message, e) }
+        override fun logStackTrace(tag: String?, e: Exception?) { Log.e(tag, "", e) }
+    }
+
+    // ---- terminal view client -----------------------------------------------------------
+
+    private val viewClient = object : TerminalViewClient {
+        override fun onScale(scale: Float): Float {
+            if (scale < 0.9f || scale > 1.1f) {
+                changeFont(if (scale > 1f) 1f else -1f)
+                return 1.0f
+            }
+            return scale
+        }
+
+        override fun onSingleTapUp(e: MotionEvent) = showKeyboard()
+        override fun shouldBackButtonBeMappedToEscape() = false
+        override fun shouldEnforceCharBasedInput() = true
+        override fun shouldUseCtrlSpaceWorkaround() = false
+        override fun isTerminalViewSelected() = true
+        override fun copyModeChanged(copyMode: Boolean) {}
+        override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession) = false
+        override fun onKeyUp(keyCode: Int, e: KeyEvent) = false
+        override fun onLongPress(event: MotionEvent) = false
+        override fun readControlKey(): Boolean = ctrlLatched
+        override fun readAltKey() = false
+        override fun readShiftKey() = false
+        override fun readFnKey() = false
+
+        override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession): Boolean {
+            if (ctrlLatched) setCtrl(false)
+            // The client has no SIGINT handler: Ctrl-C would kill it. Long
+            // operations in the Iceman client abort on Enter instead.
+            if (ctrlDown && (codePoint == 'c'.code || codePoint == 'C'.code)) {
+                session.write("\r")
+                return true
+            }
+            return false
+        }
+
+        override fun onEmulatorSet() {}
+        override fun logError(tag: String?, message: String?) { Log.e(tag, message ?: "") }
+        override fun logWarn(tag: String?, message: String?) { Log.w(tag, message ?: "") }
+        override fun logInfo(tag: String?, message: String?) { Log.i(tag, message ?: "") }
+        override fun logDebug(tag: String?, message: String?) { Log.d(tag, message ?: "") }
+        override fun logVerbose(tag: String?, message: String?) { Log.v(tag, message ?: "") }
+        override fun logStackTraceWithMessage(tag: String?, message: String?, e: Exception?) { Log.e(tag, message, e) }
+        override fun logStackTrace(tag: String?, e: Exception?) { Log.e(tag, "", e) }
+    }
+
+    private fun showKeyboard() {
+        b.terminal.requestFocus()
+        getSystemService(InputMethodManager::class.java).showSoftInput(b.terminal, 0)
+    }
+
+    private fun applyFont() {
+        val px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSp, resources.displayMetrics).toInt()
+        b.terminal.setTextSize(px)
+    }
+
+    private fun changeFont(delta: Float) {
+        fontSp = (fontSp + delta).coerceIn(6f, 32f)
+        prefs.edit { putFloat(KEY_FONT, fontSp) }
+        applyFont()
+    }
+
+    // ---- extra keys row --------------------------------------------------------------------
+
+    private fun buildExtraKeys() {
+        fun key(label: String, onClick: () -> Unit): TextView {
+            val tv = TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                minWidth = (44 * resources.displayMetrics.density).toInt()
+                setPadding((10 * resources.displayMetrics.density).toInt(), 0, (10 * resources.displayMetrics.density).toInt(), 0)
+                setTextColor(ContextCompat.getColor(context, R.color.term_fg))
+                textSize = 15f
+                isClickable = true
+                background = ContextCompat.getDrawable(context, R.drawable.key_bg)
+                setOnClickListener { onClick() }
+            }
+            b.extraKeys.addView(tv, android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.MATCH_PARENT))
+            return tv
+        }
+
+        fun sendKey(keyCode: Int) { if (b.terminal.currentSession != null) b.terminal.handleKeyCode(keyCode, 0) }
+        fun write(s: String) { service?.session?.write(s) }
+
+        key("⌨") { showKeyboard() }
+        key("ESC") { write("\u001b") }
+        key("TAB") { write("\t") }
+        ctrlKey = key("CTRL") { setCtrl(!ctrlLatched) }
+        key("↑") { sendKey(KeyEvent.KEYCODE_DPAD_UP) }
+        key("↓") { sendKey(KeyEvent.KEYCODE_DPAD_DOWN) }
+        key("←") { sendKey(KeyEvent.KEYCODE_DPAD_LEFT) }
+        key("→") { sendKey(KeyEvent.KEYCODE_DPAD_RIGHT) }
+        key("-") { write("-") }
+        key("ABORT ⏎") { write("\r") }
+        key("CMDS") { showQuickCommands() }
+    }
+
+    private fun setCtrl(on: Boolean) {
+        ctrlLatched = on
+        ctrlKey.setTextColor(ContextCompat.getColor(this, if (on) R.color.accent else R.color.term_fg))
+    }
+
+    private fun showQuickCommands() {
+        val s = service?.session
+        if (s == null || !s.isRunning) {
+            Toast.makeText(this, R.string.no_client, Toast.LENGTH_SHORT).show()
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.quick_commands)
+            .setItems(QUICK_COMMANDS.toTypedArray()) { _, i -> s.write(QUICK_COMMANDS[i] + "\r") }
+            .show()
+    }
+
+    // ---- options menu --------------------------------------------------------------------------
+
+    override fun onCreateOptionsMenu(menu: Menu): Boolean {
+        menuInflater.inflate(R.menu.main, menu)
+        return true
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        val st = service?.status
+        val connected = st != null && st.mode != Pm5Service.Mode.NONE
+        menu.findItem(R.id.action_disconnect).isVisible = connected
+        menu.findItem(R.id.action_restart).isVisible = connected && service?.session?.isRunning != true
+        return super.onPrepareOptionsMenu(menu)
+    }
+
+    override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        when (item.itemId) {
+            R.id.action_connect -> startBleFlow()
+            R.id.action_wifi -> askWifiTarget()
+            R.id.action_offline -> service?.startOffline()
+            R.id.action_disconnect -> service?.disconnect()
+            R.id.action_restart -> service?.restartClient()
+            R.id.action_commands -> showQuickCommands()
+            R.id.action_files -> showFiles()
+            R.id.action_import -> importLauncher.launch(arrayOf("*/*"))
+            R.id.action_font_up -> changeFont(1f)
+            R.id.action_font_down -> changeFont(-1f)
+            R.id.action_about -> showAbout()
+            else -> return super.onOptionsItemSelected(item)
+        }
+        return true
+    }
+
+    // ---- Bluetooth flow ------------------------------------------------------------------------
+
+    private var pendingAfterPermission: (() -> Unit)? = null
+
+    private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        val action = pendingAfterPermission
+        pendingAfterPermission = null
+        val blePerms = res.filterKeys { it != Manifest.permission.POST_NOTIFICATIONS }
+        if (blePerms.values.all { it }) action?.invoke()
+        else Toast.makeText(this, R.string.perm_denied, Toast.LENGTH_LONG).show()
+    }
+
+    private val enableBtLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (bluetoothEnabled()) pendingAfterPermission?.invoke().also { pendingAfterPermission = null }
+    }
+
+    private fun bluetoothEnabled() =
+        getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
+
+    private fun ensureBlePermissions(action: () -> Unit) {
+        val needed = buildList {
+            if (Build.VERSION.SDK_INT >= 31) {
+                add(Manifest.permission.BLUETOOTH_SCAN)
+                add(Manifest.permission.BLUETOOTH_CONNECT)
+            } else {
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+            }
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val missing = needed.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        val then = {
+            if (bluetoothEnabled()) action()
+            else {
+                pendingAfterPermission = action
+                @Suppress("MissingPermission")
+                enableBtLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+            }
+        }
+        if (missing.isEmpty()) then()
+        else {
+            pendingAfterPermission = then
+            permLauncher.launch(missing.toTypedArray())
+        }
+    }
+
+    private fun startBleFlow() = ensureBlePermissions { showScanDialog() }
+
+    private fun showScanDialog() {
+        val items = mutableListOf<FoundDevice>()
+        val adapter = object : ArrayAdapter<FoundDevice>(this, R.layout.item_device, R.id.devName, items) {
+            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                val v = super.getView(position, convertView, parent)
+                val d = getItem(position)!!
+                v.findViewById<TextView>(R.id.devName).text = d.name
+                v.findViewById<TextView>(R.id.devDetail).text = buildString {
+                    append(d.address)
+                    d.rssi?.let { append("  ·  $it dBm") }
+                    if (d.bonded) append("  ·  ").append(getString(R.string.paired))
+                }
+                return v
+            }
+        }
+        val content = layoutInflater.inflate(R.layout.dialog_scan, null)
+        val list = content.findViewById<android.widget.ListView>(R.id.deviceList)
+        list.adapter = adapter
+        list.emptyView = content.findViewById(R.id.scanEmpty)
+        val scanner = BwmScanner(this) { found ->
+            runOnUiThread { items.clear(); items.addAll(found.sortedByDescending { it.rssi ?: -200 }); adapter.notifyDataSetChanged() }
+        }
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.scan_title)
+            .setView(content)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setOnDismissListener { scanner.stop() }
+            .create()
+        list.setOnItemClickListener { _, _, which, _ ->
+            val d = items[which]
+            prefs.edit { putString(KEY_LAST_ADDR, d.address); putString(KEY_LAST_NAME, d.name) }
+            dialog.dismiss()
+            service?.connectBle(d.address, d.name)
+        }
+        if (!scanner.start()) {
+            Toast.makeText(this, R.string.bt_unavailable, Toast.LENGTH_LONG).show()
+            return
+        }
+        dialog.show()
+    }
+
+    // ---- Wi-Fi ---------------------------------------------------------------------------------
+
+    private fun askWifiTarget() {
+        val input = EditText(this).apply {
+            setText(prefs.getString(KEY_WIFI, DEFAULT_WIFI))
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine()
+        }
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val frame = android.widget.FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(input) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.connect_wifi)
+            .setMessage(R.string.wifi_help)
+            .setView(frame)
+            .setPositiveButton(R.string.connect) { _, _ ->
+                val t = input.text.toString().trim().removePrefix("tcp:")
+                if (t.isNotEmpty()) {
+                    prefs.edit { putString(KEY_WIFI, t) }
+                    service?.connectWifi(if (t.contains(':')) t else "$t:18888")
+                }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    // ---- files: dumps, traces, keys --------------------------------------------------------------
+
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isEmpty()) return@registerForActivityResult
+        val home = ClientRuntime.homeDir(this)
+        var ok = 0
+        for (uri in uris) {
+            val name = displayName(uri)?.substringAfterLast('/') ?: continue
+            runCatching {
+                contentResolver.openInputStream(uri)!!.use { inp -> File(home, name).outputStream().use { inp.copyTo(it) } }
+                ok++
+            }.onFailure { Log.w(TAG, "import $uri: $it") }
+        }
+        Toast.makeText(this, resources.getQuantityString(R.plurals.imported, ok, ok), Toast.LENGTH_LONG).show()
+    }
+
+    private fun displayName(uri: Uri): String? =
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+
+    private fun showFiles() {
+        val home = ClientRuntime.homeDir(this)
+        val files = home.walkTopDown()
+            .onEnter { it == home || !it.name.startsWith(".") }
+            .filter { it.isFile }
+            .sortedByDescending { it.lastModified() }
+            .toList()
+        if (files.isEmpty()) {
+            MaterialAlertDialogBuilder(this).setTitle(R.string.files).setMessage(R.string.no_files)
+                .setPositiveButton(android.R.string.ok, null).show()
+            return
+        }
+        val labels = files.map { "${it.relativeTo(home).path}  (${it.length()} B)" }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.files)
+            .setItems(labels) { _, i -> fileActions(files[i]) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun fileActions(f: File) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(f.name)
+            .setItems(arrayOf(getString(R.string.share), getString(R.string.delete))) { _, which ->
+                when (which) {
+                    0 -> {
+                        val uri = FileProvider.getUriForFile(this, "$packageName.files", f)
+                        startActivity(Intent.createChooser(
+                            Intent(Intent.ACTION_SEND).setType("application/octet-stream")
+                                .putExtra(Intent.EXTRA_STREAM, uri)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                            f.name,
+                        ))
+                    }
+                    1 -> MaterialAlertDialogBuilder(this).setMessage(getString(R.string.delete_confirm, f.name))
+                        .setPositiveButton(R.string.delete) { _, _ -> f.delete() }
+                        .setNegativeButton(android.R.string.cancel, null).show()
+                }
+            }
+            .show()
+    }
+
+    private fun showAbout() {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.app_name)
+            .setMessage(getString(R.string.about_text, BuildConfig.VERSION_NAME, ClientRuntime.deviceAbi, ClientRuntime.clientVersion(this)))
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+}
