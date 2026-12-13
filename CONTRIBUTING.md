@@ -35,7 +35,7 @@ These names are listed in `.github/rulesets/protect-main.json` and must match th
 | Check | Workflow | What it does |
 |---|---|---|
 | PR policy | `pr-policy.yml` | Branch is `<issue>-slug`, the issue is open, the PR says `Closes #<issue>` |
-| Checks | `ci.yml` | Runs `scripts/check.sh`: this project's lint, type checks and tests |
+| Checks | `ci.yml` | Runs `scripts/check.sh`: unit + PM5/BWM contract tests, Android lint, debug APK build (see [docs/testing.md](docs/testing.md)) |
 | Secret scan | `ci.yml` | gitleaks over the full git history |
 | Workflow lint | `ci.yml` | Actions pinned to SHAs, `actionlint`, `zizmor` |
 
@@ -71,6 +71,16 @@ Every workflow in `.github/workflows/` follows these, and **Workflow lint** enfo
 ## Documentation
 
 The README and any guides are updated **in the same PR** as the change they describe.
+Guides live in [`docs/`](docs/): [usage](docs/usage.md), [architecture](docs/architecture.md),
+[building](docs/building.md), [testing](docs/testing.md) and the
+[hardware checklist](docs/hardware-test-checklist.md).
+
+## Changes that touch the Proxmark5 link
+
+- Run the end-to-end tests on an emulator or phone (`./gradlew connectedDebugAndroidTest`) as
+  well as `scripts/check.sh`. CI does not run them.
+- Bumping `third_party/proxmark3`: follow [docs/building.md](docs/building.md#updating-the-proxmark3-client),
+  and run the [hardware checklist](docs/hardware-test-checklist.md) with a real PM5 + BWM before merging.
 
 ## Troubleshooting
 

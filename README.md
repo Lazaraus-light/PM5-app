@@ -1,40 +1,77 @@
 <img src="docs/icon.svg" alt="" width="64" height="64" align="left">
 
 <p align="right">
-  <a href="https://github.com/__OWNER__/__REPO__/actions/workflows/ci.yml"><img src="https://github.com/__OWNER__/__REPO__/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Lazaraus-light/PM5-app/actions/workflows/ci.yml"><img src="https://github.com/Lazaraus-light/PM5-app/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-# __PROJECT_NAME__
+# PM5 App
 
-__DESCRIPTION__
+An Android app that runs the full RfidResearchGroup (Iceman) proxmark3 client on your phone
+and connects it to a **Proxmark5 with the Battery Wireless Module (BWM)** over Bluetooth LE,
+or over the BWM's Wi-Fi.
 
 <br clear="left">
 
-[Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [License](#license)
-<!-- Add links to Privacy, Terms, the public site and any plain-language guides if the project has them. -->
+[Usage](docs/usage.md) · [Architecture](docs/architecture.md) · [Building](docs/building.md) · [Testing](docs/testing.md) · [Hardware checklist](docs/hardware-test-checklist.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [License](#license)
+
+## Why this exists
+
+Other mobile options either re-implement a handful of commands natively, or need Termux plus a
+browser bridge. This app ships the **real Iceman client**, cross-compiled for Android, and
+bridges it to the BWM's BLE link inside one APK. Every client command works the same way it
+does on a laptop: `hf mf autopwn`, `hf mf hardnested`, Lua scripts, dictionaries, `pm5 bwm …`.
 
 ## Features
 
 | Feature | Who can use it | Status |
 |---|---|---|
-| _Example feature_ | Everyone | Planned |
+| Full Iceman `proxmark3` client in an interactive terminal (colours, history, tab completion) | Everyone | Working, tested on emulator |
+| Bluetooth LE link to the Proxmark5 BWM (GATT `AE86`/`AE88`, MTU negotiation, auto-reconnect, passkey pairing) | Proxmark5 + BWM owners | Built, needs a real-device check ([checklist](docs/hardware-test-checklist.md)) |
+| Wi-Fi link to the BWM TCP server (`tcp:192.168.4.1:18888` or LAN IP) | Proxmark5 + BWM owners | Working against a simulator |
+| Offline client (`data`, file analysis, `hf mf hardnested` on saved nonces, Lua) | Everyone | Working |
+| Quick-command list, extra keys row (ESC/TAB/CTRL/arrows), pinch-to-zoom | Everyone | Working |
+| Share dumps and traces, import key files | Everyone | Working |
+| Keeps running in the background (foreground service + wake lock) for long attacks | Everyone | Working |
+
+Not included: the Qt plot window (`data plot`), Python scripts (`script run *.py`), and
+firmware flashing (the PM5 bootloader is USB-only).
+
+## Install
+
+1. Download the APK from the latest [CI run or release](https://github.com/Lazaraus-light/PM5-app/actions/workflows/apk.yml).
+2. Open it on your phone and allow installing from that source.
+3. Switch on the BWM, open **PM5 App**, tap **Connect (Bluetooth)** and pick your Proxmark5.
+
+Android 8.0 or later. 64-bit ARM (almost every phone) and 32-bit ARM are supported.
+Keep the PM5 firmware at the same Iceman version as the bundled client (`hw version`).
+Details: [docs/usage.md](docs/usage.md).
 
 ## Layout
 
 ```text
-.github/            workflows, ruleset, issue/PR templates, Dependabot, CI tool pins
-docs/               documentation and assets
-scripts/check.sh    project checks (run by CI as "Checks")
-scripts/pin.sh      pins actions, CI tools and pre-commit hooks
-scripts/setup-github.sh   one-time GitHub repo setup
+app/                      Android app (Kotlin)
+  src/main/…/ble/         BWM BLE link, scanner, GATT profile constants
+  src/main/…/bridge/      unix-socket bridge between the client and the BLE link
+  src/main/…/client/      runs the bundled client, extracts its data files
+  src/main/cpp/           libtermux JNI (pty), rebuilt 16 KB-aligned
+  src/sharedTest/         simulated Proxmark5 + BWM used by the tests
+  src/test/               JVM unit tests + upstream protocol contract test
+  src/androidTest/        on-device end-to-end tests (real client, simulated PM5)
+third_party/proxmark3/    Iceman client sources (git submodule, pinned)
+tools/pm3-contract/       C probe that prints the wire protocol facts from the headers
+scripts/build-pm3-client.sh   cross-compiles the client with the NDK
+scripts/stage-pm3-assets.sh   packs dictionaries / resources / Lua into the APK
+scripts/check.sh          project checks (run by CI as "Checks")
+docs/                     usage, architecture, building, testing, hardware checklist
+.github/                  workflows (CI, APK), ruleset, templates, Dependabot, tool pins
 ```
 
 ## First-time setup
 
-1. Clone the repo: `git clone https://github.com/__OWNER__/__REPO__.git`
+1. Clone with the submodule: `git clone --recurse-submodules https://github.com/Lazaraus-light/PM5-app.git`
 2. Install the commit hooks: `pipx install pre-commit && pre-commit install`
-3. Copy the settings file and fill it in: `cp .env.example .env`
-4. _Add project-specific steps here._
+3. Optional, for release signing only: `cp .env.example .env` and fill it in.
+4. Install JDK 17 and the Android SDK, platform 36, NDK 28.2 and CMake. See [docs/building.md](docs/building.md).
 
 ## Day-to-day workflow
 
@@ -46,16 +83,17 @@ Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 | Name | Stored in | Used for |
 |---|---|---|
 | `AUTOMERGE_TOKEN` _(optional)_ | Repository secret | Lets auto-merges trigger workflows on `main` |
-| _Example_ | `production` environment | _What it's for_ |
+| `PM5_KEYSTORE`, `PM5_KEYSTORE_PASSWORD`, `PM5_KEY_ALIAS`, `PM5_KEY_PASSWORD` _(optional)_ | Local `.env` / shell only | Signing release APKs with your own key. Without them, release APKs use the debug key. |
 
 ## Local development
 
 ```sh
-scripts/check.sh   # same checks as CI
+scripts/check.sh                       # same checks as CI: unit + contract tests, lint, debug APK
+./gradlew assembleDebug                # APK: app/build/outputs/apk/debug/app-debug.apk
+./gradlew connectedDebugAndroidTest    # end-to-end tests on a connected phone or emulator
 ```
-
-_Add how to run, build and test the project here._
 
 ## License
 
-__LICENSE_LINE__
+Released under the [MIT License](LICENSE). The APK also bundles the proxmark3 client
+(GPL-3.0) and Termux terminal code (Apache-2.0); see [NOTICE.md](NOTICE.md).

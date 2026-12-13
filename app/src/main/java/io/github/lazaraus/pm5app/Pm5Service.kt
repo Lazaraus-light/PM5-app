@@ -1,0 +1,278 @@
+package io.github.lazaraus.pm5app
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Binder
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import com.termux.terminal.TerminalEmulator
+import com.termux.terminal.TerminalSession
+import com.termux.terminal.TerminalSessionClient
+import io.github.lazaraus.pm5app.ble.BwmBleLink
+import io.github.lazaraus.pm5app.bridge.ClientBridge
+import io.github.lazaraus.pm5app.client.ClientRuntime
+import kotlin.concurrent.thread
+
+/**
+ * Owns the transport (BLE link + client bridge, or a direct Wi-Fi port) and
+ * the proxmark3 client session, so both survive the UI going to background.
+ */
+class Pm5Service : Service(), BwmBleLink.Listener {
+
+    enum class Mode { NONE, BLE, WIFI, OFFLINE }
+
+    data class Status(
+        val mode: Mode,
+        val linkState: BwmBleLink.State?,
+        val detail: String,
+        val target: String?,
+        val clientRunning: Boolean,
+        val preparing: Boolean,
+    )
+
+    interface Ui {
+        fun onStatus(status: Status)
+        fun onSessionChanged(session: TerminalSession?)
+        /** Terminal callbacks forwarded from the running session. */
+        val sessionClient: TerminalSessionClient
+    }
+
+    inner class LocalBinder : Binder() { val service get() = this@Pm5Service }
+
+    companion object {
+        private const val TAG = "Pm5Service"
+        private const val CHANNEL = "connection"
+        private const val NOTIF_ID = 1
+        const val ACTION_DISCONNECT = "io.github.lazaraus.pm5app.DISCONNECT"
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var link: BwmBleLink
+    private var bridge: ClientBridge? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    var session: TerminalSession? = null; private set
+    var status = Status(Mode.NONE, null, "not connected", null, clientRunning = false, preparing = false); private set
+    private var clientPort: String? = null
+
+    var ui: Ui? = null
+        set(value) { field = value; value?.onStatus(status) }
+
+    override fun onCreate() {
+        super.onCreate()
+        link = BwmBleLink(applicationContext, this)
+        val nm = getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.notif_channel), NotificationManager.IMPORTANCE_LOW))
+    }
+
+    override fun onBind(intent: Intent): IBinder = LocalBinder()
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_DISCONNECT) disconnect()
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        disconnect()
+        link.shutdown()
+        super.onDestroy()
+    }
+
+    // ---- public API (main thread) -----------------------------------------
+
+    fun connectBle(address: String, name: String) {
+        disconnect()
+        bridge = ClientBridge { link.send(it) }
+        clientPort = bridge!!.clientPort
+        update(Mode.BLE, BwmBleLink.State.CONNECTING, "connecting", "$name ($address)")
+        goForeground()
+        link.connect(address)
+    }
+
+    fun connectWifi(hostPort: String) {
+        disconnect()
+        clientPort = "tcp:$hostPort"
+        update(Mode.WIFI, null, "starting client", hostPort)
+        goForeground()
+        startClient()
+    }
+
+    fun startOffline() {
+        disconnect()
+        clientPort = null
+        update(Mode.OFFLINE, null, "no device", null)
+        goForeground()
+        startClient()
+    }
+
+    /** Start (or restart) the client for the current transport. */
+    fun restartClient() {
+        if (status.mode == Mode.NONE) return
+        if (status.mode == Mode.BLE && link.state != BwmBleLink.State.READY) return
+        stopClient()
+        startClient()
+    }
+
+    fun disconnect() {
+        stopClient()
+        bridge?.close()
+        bridge = null
+        link.disconnect()
+        clientPort = null
+        update(Mode.NONE, null, "not connected", null)
+        releaseWakeLock()
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    // ---- client session ----------------------------------------------------
+
+    private fun startClient() {
+        if (session?.isRunning == true) return
+        status = status.copy(preparing = true)
+        publish()
+        val port = clientPort
+        val mode = status.mode
+        thread(name = "pm3-assets") {
+            val err = runCatching { ClientRuntime.ensureAssets(applicationContext) }.exceptionOrNull()
+            main.post {
+                status = status.copy(preparing = false)
+                if (status.mode != mode || clientPort != port) { publish(); return@post } // transport changed meanwhile
+                if (err != null) {
+                    Log.e(TAG, "asset extraction failed", err)
+                    status = status.copy(detail = "could not prepare client files: ${err.message}")
+                    publish()
+                    return@post
+                }
+                val s = ClientRuntime.newSession(this, port, sessionProxy)
+                session = s
+                ui?.onSessionChanged(s)
+                // No visible terminal yet? Start the process with a default size;
+                // the view resizes it when it attaches.
+                main.post { if (s.emulator == null) s.initializeEmulator(80, 40, 12, 24) }
+                status = status.copy(clientRunning = true)
+                publish()
+            }
+        }
+    }
+
+    private fun stopClient() {
+        session?.finishIfRunning()
+        session = null
+        ui?.onSessionChanged(null)
+        status = status.copy(clientRunning = false)
+    }
+
+    private val sessionProxy = object : TerminalSessionClient {
+        override fun onTextChanged(s: TerminalSession) { ui?.sessionClient?.onTextChanged(s) }
+        override fun onTitleChanged(s: TerminalSession) { ui?.sessionClient?.onTitleChanged(s) }
+        override fun onSessionFinished(s: TerminalSession) {
+            if (s === session) {
+                status = status.copy(clientRunning = false, detail = "client exited (code ${s.exitStatus})")
+                publish()
+            }
+            ui?.sessionClient?.onSessionFinished(s)
+        }
+        override fun onCopyTextToClipboard(s: TerminalSession, text: String) { ui?.sessionClient?.onCopyTextToClipboard(s, text) }
+        override fun onPasteTextFromClipboard(s: TerminalSession?) { ui?.sessionClient?.onPasteTextFromClipboard(s) }
+        override fun onBell(s: TerminalSession) { ui?.sessionClient?.onBell(s) }
+        override fun onColorsChanged(s: TerminalSession) { ui?.sessionClient?.onColorsChanged(s) }
+        override fun onTerminalCursorStateChange(state: Boolean) { ui?.sessionClient?.onTerminalCursorStateChange(state) }
+        override fun getTerminalCursorStyle(): Int = TerminalEmulator.DEFAULT_TERMINAL_CURSOR_STYLE
+        override fun logError(tag: String?, message: String?) { Log.e(tag, message ?: "") }
+        override fun logWarn(tag: String?, message: String?) { Log.w(tag, message ?: "") }
+        override fun logInfo(tag: String?, message: String?) { Log.i(tag, message ?: "") }
+        override fun logDebug(tag: String?, message: String?) { Log.d(tag, message ?: "") }
+        override fun logVerbose(tag: String?, message: String?) { Log.v(tag, message ?: "") }
+        override fun logStackTraceWithMessage(tag: String?, message: String?, e: Exception?) { Log.e(tag, message, e) }
+        override fun logStackTrace(tag: String?, e: Exception?) { Log.e(tag, "", e) }
+    }
+
+    // ---- BLE link callbacks (BLE thread) -------------------------------------
+
+    override fun onLinkData(data: ByteArray) {
+        bridge?.toClient(data)
+    }
+
+    override fun onLinkState(state: BwmBleLink.State, detail: String) {
+        main.post {
+            if (status.mode != Mode.BLE) return@post
+            status = status.copy(linkState = state, detail = detail)
+            publish()
+            // The client is started once the GATT pipe is up; on a later
+            // reconnect the running client simply resumes over the same socket.
+            if (state == BwmBleLink.State.READY && session?.isRunning != true) startClient()
+        }
+    }
+
+    // ---- plumbing ------------------------------------------------------------
+
+    private fun update(mode: Mode, linkState: BwmBleLink.State?, detail: String, target: String?) {
+        status = Status(mode, linkState, detail, target, session?.isRunning == true, preparing = false)
+        publish()
+    }
+
+    private fun publish() {
+        ui?.onStatus(status)
+        if (status.mode != Mode.NONE) {
+            runCatching { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification()) }
+        }
+    }
+
+    @android.annotation.SuppressLint("WakelockTimeout")
+    private fun goForeground() {
+        ContextCompat.startForegroundService(this, Intent(this, Pm5Service::class.java))
+        try {
+            ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        } catch (e: Exception) {
+            // e.g. Wi-Fi/offline use without Bluetooth permission granted: keep
+            // running as a plain started service.
+            Log.w(TAG, "startForeground failed: $e")
+        }
+        if (wakeLock == null) {
+            wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pm5app:link") // released in disconnect(); long attacks must not be cut off by a timeout.apply { setReferenceCounted(false); acquire() }
+        }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+    }
+
+    private fun buildNotification(): Notification {
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, Pm5Service::class.java).setAction(ACTION_DISCONNECT), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val title = when (status.mode) {
+            Mode.BLE -> getString(R.string.notif_ble, status.target ?: "")
+            Mode.WIFI -> getString(R.string.notif_wifi, status.target ?: "")
+            else -> getString(R.string.notif_offline)
+        }
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_pm5)
+            .setContentTitle(title)
+            .setContentText(status.detail)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(open)
+            .addAction(0, getString(R.string.disconnect), stop)
+            .build()
+    }
+}
