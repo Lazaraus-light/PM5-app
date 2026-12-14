@@ -43,6 +43,7 @@ Wi-Fi mode skips the bridge: the client connects straight to the BWM's TCP serve
 | Power policy | `power/PowerPolicy.kt` | Pure Kotlin: activity → level (active, idle, dormant), the keep-screen-on rule, and CPU use from `/proc/<pid>/stat`. Unit-tested. |
 | UI | `MainActivity.kt` | Terminal, extra keys, scan dialog, Wi-Fi dialog, quick commands, file share/import. Opens the pairing guide on first start and offers **Re-pair** when the link reports a pairing problem. |
 | Pairing guide | `PairingActivity.kt` | Six steps: welcome → permissions → choose device (→ remove the stale bond) → connect → turn pairing on with a passkey → done. Watches `Pm5Service` status and the client's transcript to know when the PM5 accepted `pm5 bwm ble pairing` and when Android finished bonding. |
+| Update check | `update/UpdateCheck.kt`, `update/GitHubFetch.kt` | Manual only (#10). `UpdateCheck` is pure Kotlin. It parses SemVer and the `releases/latest` JSON, skips drafts and pre-releases, accepts only links into this repository's releases, and maps HTTP status to a result. `GitHubFetch` is the app's only HTTP call: HTTPS, 10 s timeouts, generic User-Agent, no token, body capped at 1 MiB. Installing goes through the browser and Android's package installer, so the app doesn't need `REQUEST_INSTALL_PACKAGES`. |
 | Pairing help | `PairingHelpActivity.kt` | Troubleshooting text, plus shortcuts: start re-pairing, open Bluetooth settings, run `pm5 bwm ble status`. |
 
 ### Detecting a stale pairing

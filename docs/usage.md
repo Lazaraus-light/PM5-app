@@ -64,6 +64,22 @@ PM5's Bluetooth settings (`pm5 bwm ble status`).
 
 ## Updating the app
 
+### Check for updates
+
+⋮ → **Check for updates**, or **About** → **Check for updates**, asks GitHub for the latest
+release and compares it with your version:
+
+- **PM5 is up to date**: nothing to do.
+- **Update available**: shows the version, its release date and the release notes.
+  **Download** opens the APK in your browser. Open the downloaded file to install it.
+- **Couldn't check for updates**: no internet, or GitHub is limiting requests from your
+  network (60 an hour). **Open releases page** lets you look yourself. While the phone is on
+  the BWM's own Wi-Fi network it usually has no internet, so check before or after.
+
+The app checks only when you tap the button: never in the background, never at start-up.
+
+### Installing an update
+
 Install the new `PM5-<version>.apk` from the [releases](https://github.com/Lazaraus-light/PM5-app/releases)
 over the installed app. You don't need to uninstall first, and you don't have to pair again:
 
@@ -154,6 +170,21 @@ Dumps, traces, key files and logs are written to the client's home folder inside
 | `pm5 bwm idle` | Power-off after idle on battery |
 | `pm5 bwm powersave` | BWM power-save (slower advertising, lower power) |
 | `pm5 bwm wifi status` | Wi-Fi state and IP |
+
+## Network use and privacy
+
+The app does not call home. It has no analytics, crash reporting, ads or tracking, and
+it sends nothing in the background. These are the only network connections it makes:
+
+| What | Where to | When |
+|---|---|---|
+| **Check for updates** | `api.github.com` (latest release of this repository), and the release page or APK in your browser | Only when you tap it. It sends no identifiers, only the app's name as User-Agent; GitHub sees your IP address. |
+| **Connect over Wi-Fi** | The address you enter (default `192.168.4.1:18888`, the BWM) | Only when you use Wi-Fi mode |
+| Client command `ws` | Starts a local web server on the phone (`127.0.0.1:8080` by default) | Only if you type `ws` |
+| Client LF relay commands | The IP address you give the command | Only if you run them |
+
+Bluetooth goes only to the Proxmark5 you pick. App data is excluded from Android backups
+(`allowBackup="false"`), so dumps and keys stay on the phone unless you share them.
 
 ## Troubleshooting
 

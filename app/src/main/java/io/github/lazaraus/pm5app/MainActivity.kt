@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.ServiceConnection
 import android.net.Uri
@@ -31,6 +32,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
@@ -46,6 +48,8 @@ import io.github.lazaraus.pm5app.ble.BwmScanner
 import io.github.lazaraus.pm5app.ble.FoundDevice
 import io.github.lazaraus.pm5app.client.ClientRuntime
 import io.github.lazaraus.pm5app.databinding.ActivityMainBinding
+import io.github.lazaraus.pm5app.update.GitHubFetch
+import io.github.lazaraus.pm5app.update.UpdateCheck
 import java.io.File
 
 class MainActivity : AppCompatActivity(), Pm5Service.Ui {
@@ -412,6 +416,7 @@ class MainActivity : AppCompatActivity(), Pm5Service.Ui {
             R.id.action_font_down -> changeFont(-1f)
             R.id.action_keep_screen_on -> askKeepScreenOn()
             R.id.action_about -> showAbout()
+            R.id.action_check_updates -> checkForUpdates()
             else -> return super.onOptionsItemSelected(item)
         }
         return true
@@ -585,6 +590,77 @@ class MainActivity : AppCompatActivity(), Pm5Service.Ui {
             .setTitle(R.string.app_name)
             .setMessage(getString(R.string.about_text, BuildConfig.VERSION_NAME, ClientRuntime.deviceAbi, ClientRuntime.clientVersion(this)))
             .setPositiveButton(android.R.string.ok, null)
+            .setNeutralButton(R.string.check_updates) { _, _ -> checkForUpdates() }
             .show()
+    }
+
+    // ---- update check (#10): only when the user asks ------------------------------------------
+
+    private var updateCheckRunning = false
+
+    private fun checkForUpdates() {
+        if (updateCheckRunning) return
+        updateCheckRunning = true
+        val progress = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.check_updates)
+            .setMessage(R.string.update_checking)
+            .setCancelable(false)
+            .show()
+        Thread({
+            val result = UpdateCheck.check(BuildConfig.VERSION_NAME, GitHubFetch)
+            runOnUiThread {
+                updateCheckRunning = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                progress.dismiss()
+                showUpdateResult(result)
+            }
+        }, "update-check").start()
+    }
+
+    private fun showUpdateResult(result: UpdateCheck.Result) {
+        val b = MaterialAlertDialogBuilder(this)
+        when (result) {
+            is UpdateCheck.Result.UpToDate -> b
+                .setTitle(R.string.update_none_title)
+                .setMessage(getString(R.string.update_none, result.installed.toString()))
+                .setPositiveButton(android.R.string.ok, null)
+
+            is UpdateCheck.Result.Available -> {
+                val r = result.release
+                val date = r.publishedAt?.let {
+                    java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(it.toEpochMilli()))
+                } ?: "?"
+                b.setTitle(getString(R.string.update_available_title, r.version.toString()))
+                    .setMessage(
+                        getString(R.string.update_available, r.version.toString(), date, result.installed.toString()) +
+                            if (r.notes.isEmpty()) "" else "\n\n" + r.notes,
+                    )
+                    .setPositiveButton(R.string.update_download) { _, _ -> openUrl(r.downloadUrl) }
+                    .setNegativeButton(R.string.update_later, null)
+            }
+
+            is UpdateCheck.Result.Failed -> b
+                .setTitle(R.string.update_failed_title)
+                .setMessage(
+                    when (result.reason) {
+                        UpdateCheck.Reason.OFFLINE -> getString(R.string.update_failed_offline)
+                        UpdateCheck.Reason.RATE_LIMITED -> getString(R.string.update_failed_rate_limited)
+                        UpdateCheck.Reason.NOT_FOUND -> getString(R.string.update_failed_not_found)
+                        UpdateCheck.Reason.BAD_RESPONSE -> getString(R.string.update_failed_other, result.code?.toString() ?: "-")
+                    },
+                )
+                .setPositiveButton(R.string.update_open_releases) { _, _ -> openUrl(UpdateCheck.RELEASES_PAGE) }
+                .setNegativeButton(R.string.close, null)
+        }
+        b.show()
+    }
+
+    /** Opens a link from the update check in the browser; Android's installer does the rest. */
+    private fun openUrl(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, getString(R.string.no_browser, url), Toast.LENGTH_LONG).show()
+        }
     }
 }

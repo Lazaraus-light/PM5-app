@@ -32,6 +32,13 @@ Three layers, from fastest to closest to the real hardware:
 - `PairingTest`: passkey validation, weak-passkey rules, random passkey generation, the
   `pairing --on -k` command (nothing else can be injected), the stale-bond decision (a PM5 that
   is off is never mistaken for one), and parsing the client's reply.
+- `UpdateCheckTest`:
+  - SemVer parsing and ordering (1.10 > 1.9, rc < release); `app.version` must be plain X.Y.Z.
+  - Parsing a GitHub-shaped release; drafts, pre-releases and odd tags are skipped.
+  - Links are accepted only into this repository (a tampered or lookalike URL falls back to
+    the release page), and long notes are cut.
+  - Every result from a fake HTTP response: newer, same, a build newer than the release,
+    offline, 403 or 429, 404, 500, oversized or broken bodies.
 - `PowerPolicyTest`: the 15 s / 3 min level boundaries, waking on the first activity, reset on
   disconnect, the CPU threshold, the keep-screen-on rule for each setting, parsing
   `/proc/<pid>/stat` (including process names with spaces and parentheses) and the CPU percentage.
@@ -73,7 +80,7 @@ emulator -avd pm5test -no-window -no-audio -partition-size 3072 &
 ./gradlew connectedDebugAndroidTest -Ppm3.abis=arm64-v8a
 ```
 
-Last run: 7/7 passed on an Android 15 arm64 emulator; 37/37 unit and contract tests passed.
+Last run: 7/7 passed on an Android 15 arm64 emulator; 49/49 unit and contract tests passed.
 
 ## What only real hardware can show
 

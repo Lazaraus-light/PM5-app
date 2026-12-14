@@ -112,6 +112,16 @@ Needs two signed releases, e.g. the current one and the next.
 | 7.4 | ⋮ → Files | The dump from 7.1 is still there | |
 | 7.5 | Uninstall, reinstall, run the guide and pick the PM5 | Listed as "paired"; connects without the passkey | |
 
+## 8. Check for updates
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 8.1 | On mobile data or home Wi-Fi: ⋮ → **Check for updates** with the latest release installed | "PM5 is up to date" with your version | |
+| 8.2 | Same, with an older release installed | "Update available" with version, date and notes; **Download** opens the APK in the browser, and it installs over the old version without re-pairing | |
+| 8.3 | Airplane mode, then check | "Couldn't check for updates" (no connection) after at most ~10 s; **Open releases page** opens the browser | |
+| 8.4 | About → **Check for updates** | Same as 8.1 | |
+| 8.5 | Use the app for a while without tapping the check | No connections to GitHub (e.g. the phone's per-app data usage stays at 0) | |
+
 ## Result
 
 | Phone / Android version | PM5 firmware (`hw version`) | App version | Date | Result |
