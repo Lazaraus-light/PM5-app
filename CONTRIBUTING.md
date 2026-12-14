@@ -44,10 +44,15 @@ Some vulnerable packages come in through the build tools (AGP and the Kotlin Gra
 not through anything the app declares. Dependabot can't update those itself
 (`security_update_dependency_not_found`). The root `build.gradle.kts` therefore raises them with
 Gradle dependency constraints, which only change versions on the build classpath. The versions
-are the `buildfix-*` entries in `gradle/libs.versions.toml`, which Dependabot keeps current. To
-handle a new alert of this kind, add a `buildfix-*` version and library, then add the library to
-the list in `build.gradle.kts`. Check with `./gradlew buildEnvironment` that it resolves to the
-fixed version. Remove an entry once AGP itself depends on a fixed version. None of these
+are the `buildfix-*` entries in `gradle/libs.versions.toml`, which Dependabot keeps current.
+`app/build.gradle.kts` applies the same `buildfix` bundle to AGP's lint classpath
+(`androidLintTool`), which the root constraints don't reach. To handle a new alert of this
+kind, add a `buildfix-*` version and library and add it to the `buildfix` bundle. Check with
+`./gradlew buildEnvironment` and `./gradlew :app:dependencies` that every configuration
+resolves to the fixed version. **Dependency review** on the PR shows any that still don't.
+
+The Kotlin Gradle plugin stays below 2.4.30, because CodeQL can't analyse newer Kotlin yet
+(#26). `dependabot.yml` ignores those versions; lift the ignore once CodeQL supports them. Remove an entry once AGP itself depends on a fixed version. None of these
 packages ships in the APK.
 
 A version bump also changes the README's dependency badges, which **Checks** verifies with
@@ -65,6 +70,8 @@ These names are listed in `.github/rulesets/protect-main.json` and must match th
 | Checks | `ci.yml` | Runs `scripts/check.sh`: unit + PM5/BWM contract tests, Android lint, debug APK build (see [docs/testing.md](docs/testing.md)) |
 | Secret scan | `ci.yml` | gitleaks over the full git history |
 | Workflow lint | `ci.yml` | Actions pinned to SHAs, `actionlint`, `zizmor` |
+| Dependency review | `dependencies.yml` | The PR adds no package with a known vulnerability of moderate severity or higher, on any Gradle classpath (needs the Gradle submission job before it) |
+| Analyze (java-kotlin), Analyze (actions) | `codeql.yml` | CodeQL can build and analyse the Kotlin and the workflows (a Kotlin version CodeQL doesn't support fails here) |
 
 On top of these, the ruleset's **code scanning** rule stops a PR that adds a CodeQL alert of
 high or critical severity. **CodeQL** (`codeql.yml`) analyses the Kotlin, the workflows and
