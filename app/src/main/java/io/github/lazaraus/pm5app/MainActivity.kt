@@ -1,17 +1,13 @@
 package io.github.lazaraus.pm5app
 
-import android.Manifest
 import android.bluetooth.BluetoothAdapter
-import android.bluetooth.BluetoothManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.provider.OpenableColumns
@@ -35,7 +31,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
@@ -56,11 +51,6 @@ class MainActivity : AppCompatActivity(), Pm5Service.Ui {
 
     companion object {
         private const val TAG = "PM5"
-        private const val PREFS = "pm5"
-        private const val KEY_LAST_ADDR = "last_addr"
-        private const val KEY_LAST_NAME = "last_name"
-        private const val KEY_WIFI = "wifi_target"
-        private const val KEY_FONT = "font_sp"
         private const val DEFAULT_WIFI = "192.168.4.1:18888"
 
         /** One-tap commands. Tapping runs the command in the client. */
@@ -79,8 +69,9 @@ class MainActivity : AppCompatActivity(), Pm5Service.Ui {
     private var ctrlLatched = false
     private lateinit var ctrlKey: TextView
     private var fontSp = 12f
+    private var shownProblem: BwmBleLink.Problem? = null
 
-    private val prefs by lazy { getSharedPreferences(PREFS, MODE_PRIVATE) }
+    private val prefs by lazy { AppPrefs(this) }
 
     // ---- service binding ------------------------------------------------------
 
@@ -123,25 +114,54 @@ class MainActivity : AppCompatActivity(), Pm5Service.Ui {
             WindowInsetsCompat.CONSUMED
         }
 
-        fontSp = prefs.getFloat(KEY_FONT, 12f)
+        fontSp = prefs.fontSp
         b.terminal.setTerminalViewClient(viewClient)
         applyFont()
         buildExtraKeys()
 
+        b.btnPair.setOnClickListener { openPairing() }
+        b.btnPairHelp.setOnClickListener { startActivity(Intent(this, PairingHelpActivity::class.java)) }
         b.btnScan.setOnClickListener { startBleFlow() }
         b.btnWifi.setOnClickListener { askWifiTarget() }
         b.btnOffline.setOnClickListener { service?.startOffline() }
         b.btnReconnect.setOnClickListener {
-            val addr = prefs.getString(KEY_LAST_ADDR, null) ?: return@setOnClickListener
-            ensureBlePermissions { service?.connectBle(addr, prefs.getString(KEY_LAST_NAME, "Proxmark5")!!) }
+            val addr = prefs.lastAddress ?: return@setOnClickListener
+            ensureBlePermissions { service?.connectBle(addr, prefs.lastName) }
         }
         refreshEmptyState()
+
+        // First start: walk through pairing before showing the terminal.
+        if (savedInstanceState == null && !prefs.onboardingDone) {
+            if (prefs.lastAddress != null) prefs.onboardingDone = true
+            else startActivity(PairingActivity.intent(this, firstRun = true))
+        }
     }
 
+    private fun openPairing(address: String? = null, name: String? = null) =
+        startActivity(PairingActivity.intent(this, address = address, name = name))
+
     private fun refreshEmptyState() {
-        val last = prefs.getString(KEY_LAST_ADDR, null)
+        val last = prefs.lastAddress
         b.btnReconnect.visibility = if (last != null) View.VISIBLE else View.GONE
-        if (last != null) b.btnReconnect.text = getString(R.string.reconnect_to, prefs.getString(KEY_LAST_NAME, "Proxmark5"))
+        if (last != null) b.btnReconnect.text = getString(R.string.reconnect_to, prefs.lastName)
+    }
+
+    /** A pairing problem stops the link from retrying; offer the fix once per problem. */
+    private fun maybeShowProblem(status: Pm5Service.Status) {
+        val problem = status.problem
+        if (problem == shownProblem) return
+        shownProblem = problem
+        if (problem == null || isFinishing) return
+        val name = prefs.lastName
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.problem_dialog_title)
+            .setMessage(getString(
+                if (problem == BwmBleLink.Problem.STALE_BOND) R.string.problem_dialog_stale else R.string.problem_dialog_failed, name,
+            ))
+            .setPositiveButton(R.string.repair) { _, _ -> openPairing(status.address, name) }
+            .setNeutralButton(R.string.action_pair_help) { _, _ -> startActivity(Intent(this, PairingHelpActivity::class.java)) }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     // ---- Pm5Service.Ui ---------------------------------------------------------------
@@ -174,6 +194,7 @@ class MainActivity : AppCompatActivity(), Pm5Service.Ui {
                 else clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             }
             invalidateOptionsMenu()
+            maybeShowProblem(status)
         }
     }
 
@@ -275,7 +296,7 @@ class MainActivity : AppCompatActivity(), Pm5Service.Ui {
 
     private fun changeFont(delta: Float) {
         fontSp = (fontSp + delta).coerceIn(6f, 32f)
-        prefs.edit { putFloat(KEY_FONT, fontSp) }
+        prefs.fontSp = fontSp
         applyFont()
     }
 
@@ -349,6 +370,8 @@ class MainActivity : AppCompatActivity(), Pm5Service.Ui {
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
+            R.id.action_pair -> openPairing()
+            R.id.action_pair_help -> startActivity(Intent(this, PairingHelpActivity::class.java))
             R.id.action_connect -> startBleFlow()
             R.id.action_wifi -> askWifiTarget()
             R.id.action_offline -> service?.startOffline()
@@ -372,31 +395,18 @@ class MainActivity : AppCompatActivity(), Pm5Service.Ui {
     private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
         val action = pendingAfterPermission
         pendingAfterPermission = null
-        val blePerms = res.filterKeys { it != Manifest.permission.POST_NOTIFICATIONS }
-        if (blePerms.values.all { it }) action?.invoke()
+        if (res.filterKeys(BleAccess::isRequired).values.all { it }) action?.invoke()
         else Toast.makeText(this, R.string.perm_denied, Toast.LENGTH_LONG).show()
     }
 
     private val enableBtLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (bluetoothEnabled()) pendingAfterPermission?.invoke().also { pendingAfterPermission = null }
+        if (BleAccess.bluetoothOn(this)) pendingAfterPermission?.invoke().also { pendingAfterPermission = null }
     }
 
-    private fun bluetoothEnabled() =
-        getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled == true
-
     private fun ensureBlePermissions(action: () -> Unit) {
-        val needed = buildList {
-            if (Build.VERSION.SDK_INT >= 31) {
-                add(Manifest.permission.BLUETOOTH_SCAN)
-                add(Manifest.permission.BLUETOOTH_CONNECT)
-            } else {
-                add(Manifest.permission.ACCESS_FINE_LOCATION)
-            }
-            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-        }
-        val missing = needed.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
+        val missing = BleAccess.missing(this)
         val then = {
-            if (bluetoothEnabled()) action()
+            if (BleAccess.bluetoothOn(this)) action()
             else {
                 pendingAfterPermission = action
                 @Suppress("MissingPermission")
@@ -442,7 +452,7 @@ class MainActivity : AppCompatActivity(), Pm5Service.Ui {
             .create()
         list.setOnItemClickListener { _, _, which, _ ->
             val d = items[which]
-            prefs.edit { putString(KEY_LAST_ADDR, d.address); putString(KEY_LAST_NAME, d.name) }
+            prefs.rememberDevice(d.address, d.name)
             dialog.dismiss()
             service?.connectBle(d.address, d.name)
         }
@@ -457,7 +467,7 @@ class MainActivity : AppCompatActivity(), Pm5Service.Ui {
 
     private fun askWifiTarget() {
         val input = EditText(this).apply {
-            setText(prefs.getString(KEY_WIFI, DEFAULT_WIFI))
+            setText(prefs.wifiTarget ?: DEFAULT_WIFI)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine()
         }
@@ -470,7 +480,7 @@ class MainActivity : AppCompatActivity(), Pm5Service.Ui {
             .setPositiveButton(R.string.connect) { _, _ ->
                 val t = input.text.toString().trim().removePrefix("tcp:")
                 if (t.isNotEmpty()) {
-                    prefs.edit { putString(KEY_WIFI, t) }
+                    prefs.wifiTarget = t
                     service?.connectWifi(if (t.contains(':')) t else "$t:18888")
                 }
             }

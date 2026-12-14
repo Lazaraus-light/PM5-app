@@ -3,7 +3,7 @@
     <string name="app_name">PM5 App</string>
     <string name="empty_title">Proxmark5</string>
     <string name="empty_detail">Connect to the Battery Wireless Module over Bluetooth to get the full Iceman client.</string>
-    <string name="connect_ble">Connect (Bluetooth)</string>
+    <string name="connect_ble">Connect (Bluetooth)…</string>
     <string name="connect_wifi">Connect over Wi-Fi…</string>
     <string name="offline_client">Offline client</string>
     <string name="reconnect_to">Reconnect to %1$s</string>
@@ -39,5 +39,5 @@
     <string name="notif_ble">Proxmark5 via Bluetooth %1$s</string>
     <string name="notif_wifi">Proxmark5 via Wi-Fi %1$s</string>
     <string name="notif_offline">Proxmark client (offline)</string>
-    <string name="about_text">Version %1$s (%2$s)\nBundled Iceman client: %3$s\n\nRuns the RfidResearchGroup (Iceman) proxmark3 client on your phone and bridges it to the Proxmark5 BWM over Bluetooth LE (GATT service AE86 / characteristic AE88).\n\nTips:\n• Ctrl-C and ABORT send Enter, which stops long-running commands.\n• Pinch to zoom the terminal.\n• Dumps and traces are saved in the app\'s home folder; use Files to share them.\n\nFlash the Proxmark5 with firmware built from the same Iceman revision (compare with hw version).\n\nLicensed under GPL-3.0. Uses the proxmark3 client (GPL-3.0) and Termux terminal libraries (Apache-2.0).</string>
+    <string name="about_text">Version %1$s (%2$s)\nBundled Iceman client: %3$s\n\nRuns the RfidResearchGroup (Iceman) proxmark3 client on your phone and bridges it to the Proxmark5 BWM over Bluetooth LE (GATT service AE86 / characteristic AE88).\n\nTips:\n• Ctrl-C and ABORT send Enter, which stops long-running commands.\n• Pinch to zoom the terminal.\n• Dumps and traces are saved in the app\'s home folder; use Files to share them.\n\nFlash the Proxmark5 with firmware built from the same Iceman revision (compare with hw version).\n\nApp: © 2026 Jøran Svartsund, MIT License.\nproxmark3 client, dictionaries and Lua scripts: © Proxmark3 contributors / RfidResearchGroup, GPL-3.0. Not written by the app author.\nTermux terminal libraries: © Termux developers, Apache-2.0.</string>
 </resources>

@@ -27,6 +27,7 @@ does on a laptop: `hf mf autopwn`, `hf mf hardnested`, Lua scripts, dictionaries
 |---|---|---|
 | Full Iceman `proxmark3` client in an interactive terminal (colours, history, tab completion) | Everyone | Working, tested on emulator |
 | Bluetooth LE link to the Proxmark5 BWM (GATT `AE86`/`AE88`, MTU negotiation, auto-reconnect, passkey pairing) | Proxmark5 + BWM owners | Built, needs a real-device check ([checklist](docs/hardware-test-checklist.md)) |
+| Step-by-step pairing guide on first start: finds the PM5, connects, turns on passkey pairing; **Pair / re-pair** in the menu, stale-pairing detection, and a **Pairing help** screen | Proxmark5 + BWM owners | Built and tested against a simulator; needs a real-device check |
 | Wi-Fi link to the BWM TCP server (`tcp:192.168.4.1:18888` or LAN IP) | Proxmark5 + BWM owners | Working against a simulator |
 | Offline client (`data`, file analysis, `hf mf hardnested` on saved nonces, Lua) | Everyone | Working |
 | Quick-command list, extra keys row (ESC/TAB/CTRL/arrows), pinch-to-zoom | Everyone | Working |
@@ -40,7 +41,9 @@ firmware flashing (the PM5 bootloader is USB-only).
 
 1. Download the APK from the latest [CI run or release](https://github.com/Lazaraus-light/PM5-app/actions/workflows/apk.yml).
 2. Open it on your phone and allow installing from that source.
-3. Switch on the BWM, open **PM5 App**, tap **Connect (Bluetooth)** and pick your Proxmark5.
+3. Switch on the BWM and open **PM5 App**. A step-by-step guide pairs the phone with your
+   Proxmark5 and protects it with a passkey. To run it again later, use ⋮ →
+   **Pair / re-pair Proxmark5**. If something goes wrong, use ⋮ → **Pairing help**.
 
 Android 8.0 or later. 64-bit ARM (almost every phone) and 32-bit ARM are supported.
 Keep the PM5 firmware at the same Iceman version as the bundled client (`hw version`).
@@ -50,7 +53,8 @@ Details: [docs/usage.md](docs/usage.md).
 
 ```text
 app/                      Android app (Kotlin)
-  src/main/…/ble/         BWM BLE link, scanner, GATT profile constants
+  src/main/…/             terminal screen, pairing guide, pairing help, background service
+  src/main/…/ble/         BWM BLE link, scanner, GATT profile constants, pairing rules
   src/main/…/bridge/      unix-socket bridge between the client and the BLE link
   src/main/…/client/      runs the bundled client, extracts its data files
   src/main/cpp/           libtermux JNI (pty), rebuilt 16 KB-aligned
@@ -95,5 +99,10 @@ scripts/check.sh                       # same checks as CI: unit + contract test
 
 ## License
 
-Released under the [MIT License](LICENSE). The APK also bundles the proxmark3 client
-(GPL-3.0) and Termux terminal code (Apache-2.0); see [NOTICE.md](NOTICE.md).
+The PM5 App is © 2026 Jøran Svartsund and released under the [MIT License](LICENSE).
+
+The proxmark3 client, its dictionaries and its Lua scripts are **not** part of that: they are
+code from the [RfidResearchGroup proxmark3](https://github.com/RfidResearchGroup/proxmark3)
+project, © Proxmark3 contributors, under GPL-3.0. They are included unmodified through the
+`third_party/proxmark3` submodule and run as a separate program. The APK also contains Termux
+terminal code (Apache-2.0). [NOTICE.md](NOTICE.md) lists which files belong to whom.

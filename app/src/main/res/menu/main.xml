@@ -7,6 +7,14 @@
         android:title="@string/connect_ble"
         app:showAsAction="ifRoom" />
     <item
+        android:id="@+id/action_pair"
+        android:icon="@drawable/ic_pair"
+        android:title="@string/action_pair"
+        app:showAsAction="ifRoom" />
+    <item
+        android:id="@+id/action_pair_help"
+        android:title="@string/action_pair_help" />
+    <item
         android:id="@+id/action_commands"
         android:title="@string/quick_commands" />
     <item

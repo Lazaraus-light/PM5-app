@@ -80,6 +80,13 @@
                 app:icon="@drawable/ic_bluetooth" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPair"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/pair_new"
+                app:icon="@drawable/ic_pair" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnScan"
                 style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="match_parent"
@@ -100,6 +107,13 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/offline_client" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnPairHelp"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/action_pair_help" />
 
             <ProgressBar
                 android:id="@+id/progress"

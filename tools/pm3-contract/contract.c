@@ -48,6 +48,32 @@ int main(void) {
     printf("BWM_BLE_NAME_MAX_LEN=%d\n", BWM_BLE_NAME_MAX_LEN);
     printf("PM3_SUCCESS=%d\n", PM3_SUCCESS);
     printf("PM3_ENOTIMPL=%d\n", PM3_ENOTIMPL);
+    printf("CMD_PM5_BWM_BLE=%04x\n", CMD_PM5_BWM_BLE);
+    printf("BWM_BLE_ACTION_STATUS=%d\n", BWM_BLE_ACTION_STATUS);
+    printf("BWM_BLE_ACTION_ENABLE=%d\n", BWM_BLE_ACTION_ENABLE);
+    printf("BWM_BLE_ACTION_PAIRING=%d\n", BWM_BLE_ACTION_PAIRING);
+    printf("BWM_BLE_ACTION_KEY=%d\n", BWM_BLE_ACTION_KEY);
+    printf("BWM_BLE_ACTION_FORGET=%d\n", BWM_BLE_ACTION_FORGET);
+    printf("BWM_BLE_BONDED_MAX=%d\n", BWM_BLE_BONDED_MAX);
+    printf("sizeof_bwm_ble_status=%zu\n", sizeof(bwm_ble_status_t));
+
+    // A BWM BLE status reply (pairing on, one bonded phone): the simulator's
+    // encoding must match byte for byte.
+    bwm_ble_status_t st;
+    memset(&st, 0, sizeof(st));
+    st.enabled = 1;
+    st.state = 2;
+    st.bonding = 1;
+    memcpy(st.passkey, "482913", 6);
+    st.txp_adv = 9;
+    st.txp_conn = 9;
+    const uint8_t addr[6] = {0xAA, 0xBB, 0xCC, 0x00, 0x11, 0x22};
+    memcpy(st.addr, addr, 6);
+    strncpy(st.name, "Proxmark5", sizeof(st.name));
+    st.bonded_count = 1;
+    const uint8_t peer[7] = {0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x01};
+    memcpy(st.bonded[0], peer, 7);
+    hex("bwm_ble_status_sample", &st, sizeof(st));
 
     // The capabilities a Proxmark5 with the BWM fitted reports over the BWM
     // (FPC) link: what the simulator must send byte for byte.

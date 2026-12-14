@@ -34,12 +34,26 @@ Wi-Fi mode skips the bridge: the client connects straight to the BWM's TCP serve
 | Piece | File | Notes |
 |---|---|---|
 | BWM GATT profile | `ble/BwmProtocol.kt` | UUIDs, MTU → write size, scan matching. Checked against upstream by `UpstreamContractTest`. |
-| BLE link | `ble/BwmBleLink.kt` | Connect (LE transport), MTU 517 request, notifications via CCCD, high connection priority, bonding on auth errors, auto-reconnect with backoff, one GATT write in flight at a time. |
+| BLE link | `ble/BwmBleLink.kt` | Connect (LE transport), MTU 517 request, notifications via CCCD, high connection priority, bonding on auth errors, auto-reconnect with backoff, one GATT write in flight at a time. Stops retrying and reports a `Problem` (`STALE_BOND`, `PAIRING_FAILED`) when only the user can fix the pairing. |
+| Pairing rules | `ble/Pairing.kt` | Pure Kotlin: passkey checks and generation, the `pm5 bwm ble …` commands the app types, the stale-bond decision, and parsing the client's reply. Unit-tested, and checked against `cmdbwm.c` by `UpstreamContractTest`. |
 | Scanner | `ble/BwmScanner.kt` | Unfiltered low-latency scan, matched on service UUID or "Proxmark…" name, plus bonded devices. |
 | Bridge | `bridge/ClientBridge.kt` | `LocalServerSocket` on a random abstract name, which is what the client's `socket:` port type expects. Rejects peers with another uid. |
 | Client runtime | `client/ClientRuntime.kt` | Extracts dictionaries/resources/Lua to `$HOME/.proxmark3/` (re-done after each app update) and builds the client's argv/env. |
 | Service | `Pm5Service.kt` | Foreground service (`connectedDevice`) that owns the link, bridge and terminal session; partial wake lock while connected. |
-| UI | `MainActivity.kt` | Terminal, extra keys, scan dialog, Wi-Fi dialog, quick commands, file share/import. |
+| UI | `MainActivity.kt` | Terminal, extra keys, scan dialog, Wi-Fi dialog, quick commands, file share/import. Opens the pairing guide on first start and offers **Re-pair** when the link reports a pairing problem. |
+| Pairing guide | `PairingActivity.kt` | Six steps: welcome → permissions → choose device (→ remove the stale bond) → connect → turn pairing on with a passkey → done. Watches `Pm5Service` status and the client's transcript to know when the PM5 accepted `pm5 bwm ble pairing` and when Android finished bonding. |
+| Pairing help | `PairingHelpActivity.kt` | Troubleshooting text, plus shortcuts: start re-pairing, open Bluetooth settings, run `pm5 bwm ble status`. |
+
+### Detecting a stale pairing
+
+When the PM5 forgets the phone (`pm5 bwm ble forget`, or a BWM firmware reset), the phone still
+holds a bond whose keys the PM5 rejects. Android then keeps failing to encrypt the link, and
+an endless reconnect loop would never fix it. `BwmBleLink` treats it as a stale bond when the
+phone is bonded **and** either the link fails with an authentication status (HCI/GATT 5, 6,
+15, 61 or 137), or it drops twice right after connecting, before the data pipe is ready. Only
+connections that were actually established count, so a PM5 that is off or out of range never
+looks like a stale bond. Android offers no public API to delete a bond, so the guide sends the
+user to Bluetooth settings to **Forget** the device, and continues once the bond is gone.
 
 ## Why these choices
 

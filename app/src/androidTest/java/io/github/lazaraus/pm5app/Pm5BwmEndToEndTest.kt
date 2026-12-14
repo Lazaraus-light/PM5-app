@@ -3,8 +3,10 @@ package io.github.lazaraus.pm5app
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.lazaraus.pm5app.ble.BwmProtocol
+import io.github.lazaraus.pm5app.ble.Pairing
 import io.github.lazaraus.pm5app.bridge.ClientBridge
 import io.github.lazaraus.pm5app.client.ClientRuntime
+import io.github.lazaraus.pm5app.sim.BwmBleStatus
 import io.github.lazaraus.pm5app.sim.FakePm5Bwm
 import io.github.lazaraus.pm5app.sim.Pm5Capabilities
 import io.github.lazaraus.pm5app.sim.Pm5Wire
@@ -95,6 +97,53 @@ class Pm5BwmEndToEndTest {
             val (_, out) = runClient(bridge.clientPort, "hw ping; pm5 bwm name")
             assertTrue(out, out.contains("Ping response received"))
             assertFalse("BWM command must not reach a PM5 without BWM\n$out", Pm5Wire.CMD_PM5_BWM_BLE_NAME in pm5.received)
+        } finally {
+            bridge.close()
+        }
+    }
+
+    // ---- pairing: the commands the pairing wizard types, through the real client ---------
+
+    @Test fun pairingWizardCommandsAgainstRealClient() {
+        val pm5 = FakePm5Bwm(bleName = "Proxmark5")
+        pm5.ble = BwmBleStatus(bonded = listOf(byteArrayOf(1, 2, 3, 4, 5, 6, 1), byteArrayOf(7, 8, 9, 10, 11, 12, 0)))
+        var restarts = 0
+        pm5.onBleRestart = { restarts++ }
+        val bridge = ClientBridge { pm5.feed(it) }
+        pm5.output = { frame -> BwmProtocol.chunk(frame, 247).forEach(bridge::toClient) }
+        try {
+            val passkey = "482913"
+            val (code, out) = runClient(
+                bridge.clientPort,
+                "${Pairing.STATUS_COMMAND}; ${Pairing.enablePairingCommand(passkey)}; ${Pairing.STATUS_COMMAND}; ${Pairing.FORGET_ALL_COMMAND}",
+            )
+            assertEquals(out, 0, code)
+            val st = pm5.ble!!
+            assertTrue("pairing not enabled\n$out", st.bonding)
+            assertEquals(passkey, st.passkey)
+            assertTrue("bonds not forgotten\n$out", st.bonded.isEmpty())
+            assertEquals("BLE stack restarts", 1, restarts)
+            // What the wizard sees in the terminal after sending the command.
+            val afterCommand = out.substringAfter("pairing --on -k $passkey")
+            assertEquals(out, Pairing.CommandOutcome.Accepted, Pairing.commandOutcome(afterCommand))
+            assertTrue(out, Regex("Pairing\\.+ not required").containsMatchIn(out))
+            assertTrue(out, Regex("Pairing\\.+ required, passkey $passkey").containsMatchIn(out))
+            assertTrue(out, Regex("Bonded devices\\.+ 2").containsMatchIn(out))
+            assertEquals(0, pm5.crcErrors)
+        } finally {
+            bridge.close()
+        }
+    }
+
+    @Test fun pairingWizardSeesFirmwareWithoutBleCommands() {
+        val pm5 = FakePm5Bwm(bleName = "Proxmark5")
+        pm5.ble = null // older BWM firmware: CMD_PM5_BWM_BLE not implemented
+        val bridge = ClientBridge { pm5.feed(it) }
+        pm5.output = { frame -> BwmProtocol.chunk(frame, 247).forEach(bridge::toClient) }
+        try {
+            val (_, out) = runClient(bridge.clientPort, Pairing.enablePairingCommand("482913"))
+            val outcome = Pairing.commandOutcome(out.substringAfter("pairing --on -k 482913"))
+            assertTrue("expected a failure the wizard can show\n$out", outcome is Pairing.CommandOutcome.Failed)
         } finally {
             bridge.close()
         }
