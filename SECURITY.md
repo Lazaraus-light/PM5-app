@@ -42,7 +42,8 @@ Only the latest release (or the default branch, if there are no releases) gets s
   repository secrets.
 - **Code:**
   - `zizmor` and `actionlint` audit the workflows.
-  - CodeQL scans the code once the repository is public.
+  - CodeQL (`codeql.yml`, security-extended queries) scans the Kotlin app, the workflows and
+    `tools/` on every PR. A PR that adds a high or critical alert can't merge.
   - Once the repository is public, dependency review fails a PR that adds a vulnerable package.
 
 `scripts/setup-github.sh --check` shows which of these are on.

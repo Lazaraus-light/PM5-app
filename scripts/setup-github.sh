@@ -140,8 +140,14 @@ if $do_settings; then
   try "secret scanning + push protection" gh api -X PATCH "repos/$REPO" --input - <<'JSON'
 {"security_and_analysis": {"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": {"status": "enabled"}}}
 JSON
-  try "code scanning (CodeQL default setup)" gh api -X PATCH "repos/$REPO/code-scanning/default-setup" \
-    -f state=configured -f query_suite=extended
+  if [[ -f .github/workflows/codeql.yml ]]; then
+    # Advanced setup (the build needs the NDK); GitHub rejects its results while default setup is on.
+    try "code scanning: default setup off (codeql.yml runs CodeQL)" \
+      gh api -X PATCH "repos/$REPO/code-scanning/default-setup" -f state=not-configured
+  else
+    try "code scanning (CodeQL default setup)" gh api -X PATCH "repos/$REPO/code-scanning/default-setup" \
+      -f state=configured -f query_suite=extended
+  fi
   warn "Dependabot malware alerts have no API: turn them on in Settings > Advanced Security."
 
   info "Labels"
@@ -223,6 +229,10 @@ if $do_check; then
   check "ruleset requires PR policy, Checks, Secret scan, Workflow lint" api "/rules/branches/$default_branch" \
     --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context]
           | (index("PR policy") and index("Checks") and index("Secret scan") and index("Workflow lint")) != null'
+  if [[ "$private" != "true" ]]; then
+    check "PRs blocked by new high/critical CodeQL alerts (ruleset)" api "/rules/branches/$default_branch" \
+      --jq 'any(.[]; .type == "code_scanning")'
+  fi
   check "PRs squash-merged only (ruleset)" api "/rules/branches/$default_branch" \
     --jq '[.[] | select(.type == "pull_request") | .parameters.allowed_merge_methods] == [["squash"]]'
 
@@ -243,7 +253,15 @@ if $do_check; then
     check "secret scanning" api "" --jq '.security_and_analysis.secret_scanning.status == "enabled"'
     check "push protection" api "" --jq '.security_and_analysis.secret_scanning_push_protection.status == "enabled"'
     check "private vulnerability reporting" api /private-vulnerability-reporting --jq .enabled
-    check "code scanning (CodeQL default setup)" api /code-scanning/default-setup --jq '.state == "configured"'
+    if [[ -f .github/workflows/codeql.yml ]]; then
+      check "code scanning: default setup off (codeql.yml is used)" api /code-scanning/default-setup --jq '.state == "not-configured"'
+      for lang in java-kotlin actions; do
+        check "code scanning: latest $lang analysis succeeded" api "/code-scanning/analyses?ref=refs/heads/$default_branch&per_page=30" \
+          --jq "[.[] | select(.category == \"/language:$lang\")][0] | . != null and .error == \"\""
+      done
+    else
+      check "code scanning (CodeQL default setup)" api /code-scanning/default-setup --jq '.state == "configured"'
+    fi
   fi
 
   if [[ $missing -gt 0 ]]; then
