@@ -1,0 +1,66 @@
+# Makes the Android (Gradle) dependencies visible to GitHub, and reviews dependency changes.
+#
+# GitHub's dependency graph does not read Gradle files by itself, so without the submission
+# below, Dependabot alerts (vulnerabilities and malware) see only the Actions and pip tools.
+# The submission resolves every Gradle configuration, transitive dependencies included, and
+# uploads them. Snapshots of main feed the alerts; snapshots of a PR feed dependency review.
+#
+# Merges made with the built-in token don't trigger `push` workflows, so main is also
+# submitted daily.
+name: Dependencies
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: dependencies-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  submit:
+    name: Gradle dependency submission
+    # PRs from forks get a read-only token and can't submit.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # the dependency submission API
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # third_party/proxmark3 is not needed: configuring the build only names its path.
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+  review:
+    name: Dependency review
+    needs: submit
+    # Dependency review needs a public repository (or GitHub Code Security on a private one).
+    # Skipped on fork PRs, where no Gradle snapshot was submitted.
+    if: >-
+      github.event_name == 'pull_request' &&
+      !github.event.repository.private &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write # summary comment
+    steps:
+      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          # Wait for the Gradle snapshot of this PR from the job above.
+          retry-on-snapshot-warnings: true
+          fail-on-severity: moderate
+          comment-summary-in-pr: on-failure

@@ -5,10 +5,15 @@
 #   2. Settings: squash-only merges, auto-merge, delete branches after merge,
 #                read-only workflow token, Dependabot alerts + fixes, secret
 #                scanning (where your plan allows), private vulnerability
-#                reporting, labels, the protect-main ruleset, and deployment
-#                environments restricted to the default branch.
+#                reporting, code scanning (CodeQL default setup), labels, the
+#                protect-main ruleset, and deployment environments restricted to
+#                the default branch.
+#   --check:     changes nothing; lists which of those settings are on, and exits 1
+#                if one is missing. Run it before and right after making the repo
+#                public (secret scanning, vulnerability reporting and code scanning
+#                need a public repo on GitHub Free; re-run --settings-only then).
 #
-# Usage: scripts/setup-github.sh [--files-only | --settings-only] [--yes]
+# Usage: scripts/setup-github.sh [--files-only | --settings-only | --check] [--yes]
 #   --yes  don't prompt; use environment values or defaults
 #
 # Prompts can be pre-answered with environment variables:
@@ -18,13 +23,14 @@
 # Needs: git, perl, gh (logged in: gh auth login).
 set -euo pipefail
 
-do_files=true do_settings=true interactive=true
+do_files=true do_settings=true do_check=false interactive=true
 for arg in "$@"; do
   case "$arg" in
     --files-only) do_settings=false ;;
     --settings-only) do_files=false ;;
+    --check) do_check=true do_files=false do_settings=false ;;
     --yes | -y) interactive=false ;;
-    -h | --help) sed -n '2,20p' "$0"; exit 0 ;;
+    -h | --help) sed -n '2,25p' "$0"; exit 0 ;;
     *) echo "unknown option: $arg" >&2; exit 2 ;;
   esac
 done
@@ -134,6 +140,9 @@ if $do_settings; then
   try "secret scanning + push protection" gh api -X PATCH "repos/$REPO" --input - <<'JSON'
 {"security_and_analysis": {"secret_scanning": {"status": "enabled"}, "secret_scanning_push_protection": {"status": "enabled"}}}
 JSON
+  try "code scanning (CodeQL default setup)" gh api -X PATCH "repos/$REPO/code-scanning/default-setup" \
+    -f state=configured -f query_suite=extended
+  warn "Dependabot malware alerts have no API: turn them on in Settings > Advanced Security."
 
   info "Labels"
   label() { try "label: $1" gh label create "$1" --color "$2" --description "$3" --force -R "$REPO"; }
@@ -161,8 +170,8 @@ JSON
     try "environment '$env'" gh api -X PUT "repos/$REPO/environments/$env" --input - <<'JSON'
 {"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
 JSON
-    if ! gh api "repos/$REPO/environments/$env/deployment-branch-policies" \
-      --jq '.branch_policies[].name' 2>/dev/null | grep -qx "$default_branch"; then
+    if ! grep -qx "$default_branch" <<<"$(gh api "repos/$REPO/environments/$env/deployment-branch-policies" \
+      --jq '.branch_policies[].name' 2>/dev/null || true)"; then
       try "environment '$env' limited to $default_branch" \
         gh api -X POST "repos/$REPO/environments/$env/deployment-branch-policies" \
         -f name="$default_branch" -f type=branch
@@ -177,6 +186,69 @@ JSON
     if [[ "$reply" =~ ^[Yy] ]]; then
       gh secret set AUTOMERGE_TOKEN -R "$REPO" # prompts without echoing; never passed as an argument
     fi
+  fi
+fi
+
+# --- 3. Check (read-only) ---------------------------------------------------
+if $do_check; then
+  need gh
+  gh auth status >/dev/null 2>&1 || die "Run 'gh auth login' first."
+  missing=0
+  pass() { ok "$1"; }
+  fail() { warn "$1"; missing=$((missing + 1)); }
+  # check "description" <command that prints true/false>
+  check() {
+    local what="$1" got
+    shift
+    got="$("$@" 2>/dev/null || echo false)"
+    if [[ "$got" == "true" ]]; then pass "$what"; else fail "$what (off)"; fi
+  }
+  api() { gh api "repos/$REPO$1" "${@:2}"; }
+  status_ok() { gh api --silent "repos/$REPO$1" 2>/dev/null && echo true || echo false; }
+
+  private="$(api "" --jq .private)"
+  default_branch="$(api "" --jq .default_branch)"
+  info "Repository $REPO ($([[ "$private" == "true" ]] && echo private || echo public))"
+
+  info "Workflow: issue -> branch -> PR -> checks -> squash merge"
+  check "squash merge only" api "" --jq '.allow_squash_merge and (.allow_merge_commit | not) and (.allow_rebase_merge | not)'
+  check "auto-merge allowed" api "" --jq .allow_auto_merge
+  check "branches deleted after merge" api "" --jq .delete_branch_on_merge
+  check "workflow token read-only, can't approve PRs" api /actions/permissions/workflow \
+    --jq '.default_workflow_permissions == "read" and (.can_approve_pull_request_reviews | not)'
+  rules="$(api "/rules/branches/$default_branch" --jq '[.[].type] | join(" ")' 2>/dev/null || true)"
+  for r in pull_request required_status_checks non_fast_forward deletion required_linear_history; do
+    if [[ " $rules " == *" $r "* ]]; then pass "$default_branch enforces $r"; else fail "$default_branch does not enforce $r"; fi
+  done
+  check "ruleset requires PR policy, Checks, Secret scan, Workflow lint" api "/rules/branches/$default_branch" \
+    --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context]
+          | (index("PR policy") and index("Checks") and index("Secret scan") and index("Workflow lint")) != null'
+  check "PRs squash-merged only (ruleset)" api "/rules/branches/$default_branch" \
+    --jq '[.[] | select(.type == "pull_request") | .parameters.allowed_merge_methods] == [["squash"]]'
+
+  info "Dependencies"
+  check "Dependabot alerts" status_ok /vulnerability-alerts
+  check "Dependabot security updates" api /automated-security-fixes --jq '.enabled and (.paused | not)'
+  check "Dependabot version updates (.github/dependabot.yml)" bash -c '[[ -f .github/dependabot.yml ]] && echo true'
+  check "Gradle dependencies in the dependency graph (Dependencies workflow)" api /dependency-graph/sbom \
+    --jq '[.sbom.packages[].externalRefs[]?.referenceLocator | select(startswith("pkg:maven/"))] | length > 0'
+  warn "Dependabot malware alerts: not readable through the API; check Settings > Advanced Security."
+
+  info "Public-only features"
+  if [[ "$private" == "true" ]]; then
+    for f in "secret scanning + push protection" "private vulnerability reporting" "code scanning (CodeQL)" "dependency review on PRs"; do
+      warn "$f: needs the repo to be public; run '$0 --settings-only' right after."
+    done
+  else
+    check "secret scanning" api "" --jq '.security_and_analysis.secret_scanning.status == "enabled"'
+    check "push protection" api "" --jq '.security_and_analysis.secret_scanning_push_protection.status == "enabled"'
+    check "private vulnerability reporting" api /private-vulnerability-reporting --jq .enabled
+    check "code scanning (CodeQL default setup)" api /code-scanning/default-setup --jq '.state == "configured"'
+  fi
+
+  if [[ $missing -gt 0 ]]; then
+    printf '\033[1;31m%s item(s) missing.\033[0m Settings: run %s --settings-only. Gradle graph: run the Dependencies workflow on %s.\n' "$missing" "$0" "$default_branch"
+    exit 1
   fi
 fi
 
