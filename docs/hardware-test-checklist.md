@@ -12,18 +12,26 @@ available.
 Tip: plug the phone into a computer and keep `adb logcat -s BwmBleLink Pm5Service ClientBridge`
 running to see link events.
 
-## 1. Discovery and connection (BLE)
+## 1. First start: pairing guide (BLE)
+
+Start with the PM5's pairing **off** (`pm5 bwm ble pairing --off`), and the PM5 removed from
+the phone's Bluetooth settings.
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 1.1 | Fresh install, tap **Connect (Bluetooth)** | Permission prompts appear (Bluetooth; notifications on Android 13+) | |
-| 1.2 | Scan | The PM5 appears with its BLE name and RSSI within ~5 s | |
-| 1.3 | Rename it (`pm5 bwm name --set PM5Test`, BWM reboots), scan again | It is still listed as `PM5Test` (found by service UUID) | |
-| 1.4 | Pick it | Status goes "connecting" → "ready (MTU n)", green strip, the client prints the `pm3 -->` prompt | |
-| 1.5 | `hw version` | Client and firmware lines show the same Iceman revision; no capabilities-version error | |
-| 1.6 | `hw status` | BWM battery telemetry (SoC %, voltage, charge state) is shown | |
+| 1.1 | Fresh install, open the app | The pairing guide opens at "Step 1 of 6" | |
+| 1.2 | **Start** | Permission prompts appear (Nearby devices; notifications on Android 13+). With Bluetooth off, the guide offers to turn it on | |
+| 1.3 | Device list | The PM5 appears with its BLE name and RSSI within ~5 s | |
+| 1.4 | Tap it | "Connecting" step; then "Protect your Proxmark5" with a random 6-digit passkey | |
+| 1.5 | **Turn on pairing** | The PM5 restarts Bluetooth, the link drops and comes back, and Android asks for the pairing code | |
+| 1.6 | Enter the passkey shown | "All set", saying pairing is required; **Open terminal** shows the `pm3 -->` prompt | |
+| 1.7 | `pm5 bwm ble status` | Pairing required with your passkey; this phone listed under bonded devices | |
+| 1.8 | Rename it (`pm5 bwm name --set PM5Test`, BWM reboots), ⋮ → Pair / re-pair, scan | It is still listed as `PM5Test` (found by service UUID). Rename it back afterwards | |
+| 1.9 | Status after a normal connect | "connecting" → "ready (MTU n)", green strip | |
+| 1.10 | `hw version` | Client and firmware lines show the same Iceman revision; no capabilities-version error | |
+| 1.11 | `hw status` | BWM battery telemetry (SoC %, voltage, charge state) is shown | |
 
-Note the MTU from step 1.4: ______
+Note the MTU from step 1.9: ______
 
 ## 2. BWM commands over BLE
 
@@ -56,13 +64,18 @@ Note the MTU from step 1.4: ______
 | 4.4 | Reopen the app → **Reconnect to …** | Connects without scanning | |
 | 4.5 | Turn phone Bluetooth off while connected | Status shows not connected; no crash | |
 
-## 5. Pairing (passkey)
+## 5. Re-pairing and pairing problems
 
 | # | Step | Expected | ✓ |
 |---|---|---|---|
-| 5.1 | Enable pairing with a passkey of your choice: `pm5 bwm ble pairing --on -k <6 digits>`, then disconnect | | |
-| 5.2 | Remove the PM5 from Android Bluetooth settings, connect from the app | Android shows the passkey prompt; after entry the link reaches "ready" | |
-| 5.3 | Wrong passkey | Status reports pairing failed; app keeps working | |
+| 5.1 | While connected, run `pm5 bwm ble forget --all`, then disconnect and **Reconnect** | After at most a few attempts the app stops retrying and shows "Bluetooth pairing problem" with **Re-pair** | |
+| 5.2 | **Re-pair** | Guide opens at "Remove the old pairing"; **Open Bluetooth settings** → Forget → back to the app continues by itself | |
+| 5.3 | Enter the passkey when asked | "All set"; client prompt works | |
+| 5.4 | ⋮ → Pair / re-pair → pick the PM5 → Skip → connect → enter a **wrong** passkey | "Pairing failed or was cancelled" with **Try again**; app keeps working | |
+| 5.5 | Cancel the Android pairing prompt | Same "Pairing failed or was cancelled" message, no endless retry loop | |
+| 5.6 | Finish the guide on a secured PM5 → **Change passkey** → new passkey | PM5 restarts Bluetooth, phone reconnects **without** a prompt; `pm5 bwm ble status` shows the new passkey | |
+| 5.7 | ⋮ → Pairing help → **Show the PM5's Bluetooth settings** while connected | Terminal opens and runs `pm5 bwm ble status` | |
+| 5.8 | Switch the PM5 off, tap **Reconnect** | Status keeps retrying "connect failed", **no** pairing-problem dialog (off ≠ stale pairing) | |
 
 ## 6. Wi-Fi link
 

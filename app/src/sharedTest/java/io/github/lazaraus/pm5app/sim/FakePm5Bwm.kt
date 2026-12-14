@@ -1,6 +1,12 @@
 package io.github.lazaraus.pm5app.sim
 
+import io.github.lazaraus.pm5app.sim.Pm5Wire.BWM_BLE_ACTION_ENABLE
+import io.github.lazaraus.pm5app.sim.Pm5Wire.BWM_BLE_ACTION_FORGET
+import io.github.lazaraus.pm5app.sim.Pm5Wire.BWM_BLE_ACTION_KEY
+import io.github.lazaraus.pm5app.sim.Pm5Wire.BWM_BLE_ACTION_PAIRING
+import io.github.lazaraus.pm5app.sim.Pm5Wire.BWM_BLE_ACTION_STATUS
 import io.github.lazaraus.pm5app.sim.Pm5Wire.CMD_CAPABILITIES
+import io.github.lazaraus.pm5app.sim.Pm5Wire.CMD_PM5_BWM_BLE
 import io.github.lazaraus.pm5app.sim.Pm5Wire.CMD_PING
 import io.github.lazaraus.pm5app.sim.Pm5Wire.CMD_PM5_BWM_BLE_NAME
 import io.github.lazaraus.pm5app.sim.Pm5Wire.CMD_PM5_BWM_POWERSAVE
@@ -81,6 +87,42 @@ data class Pm5Capabilities(
 }
 
 /**
+ * `bwm_ble_status_t` (include/pm3_cmd.h): the reply to every CMD_PM5_BWM_BLE
+ * action. 90 packed bytes; UpstreamContractTest compares [encode] with C.
+ */
+data class BwmBleStatus(
+    val enabled: Boolean = true,
+    val state: Int = 2,
+    val bonding: Boolean = false,
+    val passkey: String = "123456",
+    val txpAdv: Int = 9,
+    val txpConn: Int = 9,
+    val address: ByteArray = byteArrayOf(0xAA.toByte(), 0xBB.toByte(), 0xCC.toByte(), 0x00, 0x11, 0x22),
+    val name: String = "Proxmark5",
+    val bonded: List<ByteArray> = emptyList(),
+) {
+    companion object {
+        const val SIZE = 90
+        const val BONDED_MAX = 8
+    }
+
+    fun encode(): ByteArray {
+        val b = ByteArray(SIZE)
+        b[0] = if (enabled) 1 else 0
+        b[1] = state.toByte()
+        b[2] = if (bonding) 1 else 0
+        passkey.toByteArray(Charsets.US_ASCII).copyInto(b, 3, 0, 6)
+        b[9] = txpAdv.toByte()
+        b[10] = txpConn.toByte()
+        address.copyInto(b, 11, 0, 6)
+        name.toByteArray(Charsets.US_ASCII).let { it.copyInto(b, 17, 0, minOf(it.size, 16)) }
+        b[33] = bonded.size.toByte()
+        bonded.take(BONDED_MAX).forEachIndexed { i, peer -> peer.copyInto(b, 34 + 7 * i, 0, 7) }
+        return b
+    }
+}
+
+/**
  * A simulated Proxmark5 + Battery Wireless Module at the byte-stream level:
  * what arrives over the BWM's BLE characteristic (or its Wi-Fi TCP server).
  * Enough of the firmware to satisfy the client's connection handshake and
@@ -95,6 +137,10 @@ class FakePm5Bwm(
     @Volatile var output: (ByteArray) -> Unit = {}
 
     @Volatile var powersave: Int = 1
+    /** BWM BLE settings (`pm5 bwm ble …`). Null simulates firmware without the BWM BLE commands. */
+    @Volatile var ble: BwmBleStatus? = BwmBleStatus(name = bleName)
+    /** Called when a pairing on/off change restarts the BLE stack (a real BWM drops the client). */
+    @Volatile var onBleRestart: () -> Unit = {}
     val received = CopyOnWriteArrayList<Int>()
     val errors = CopyOnWriteArrayList<String>()
 
@@ -118,8 +164,28 @@ class FakePm5Bwm(
                 if (c.data.firstOrNull()?.toInt() == 1 && c.data.size >= 2) powersave = c.data[1].toInt()
                 PM3_SUCCESS to byteArrayOf(powersave.toByte())
             }
+            CMD_PM5_BWM_BLE -> handleBle(c.data)
             else -> PM3_ENOTIMPL to ByteArray(0)
         }
         output(Pm5Wire.encodeResponse(c.cmd, status, data, respondWithCrc))
+        if (c.cmd == CMD_PM5_BWM_BLE && c.data.firstOrNull()?.toInt() == BWM_BLE_ACTION_PAIRING) onBleRestart()
+    }
+
+    private fun handleBle(d: ByteArray): Pair<Int, ByteArray> {
+        val st = ble ?: return PM3_ENOTIMPL to ByteArray(0)
+        val arg = d.copyOfRange(minOf(1, d.size), d.size)
+        val next = when (d.firstOrNull()?.toInt()) {
+            BWM_BLE_ACTION_STATUS -> st
+            BWM_BLE_ACTION_ENABLE -> st.copy(enabled = arg.first().toInt() != 0)
+            BWM_BLE_ACTION_PAIRING -> st.copy(bonding = arg.first().toInt() != 0)
+            BWM_BLE_ACTION_KEY -> st.copy(passkey = String(arg, 0, 6, Charsets.US_ASCII))
+            BWM_BLE_ACTION_FORGET -> {
+                val idx = arg.first().toInt() and 0xFF
+                st.copy(bonded = if (idx == 0xFF) emptyList() else st.bonded.filterIndexed { i, _ -> i != idx })
+            }
+            else -> return PM3_ENOTIMPL to ByteArray(0)
+        }
+        ble = next
+        return PM3_SUCCESS to next.encode()
     }
 }

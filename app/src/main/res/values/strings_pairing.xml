@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Entry points -->
+    <string name="action_pair">Pair / re-pair Proxmark5</string>
+    <string name="action_pair_help">Pairing help</string>
+    <string name="pair_new">Pair a Proxmark5</string>
+    <string name="pair_later_toast">You can pair later from the menu: Pair / re-pair Proxmark5</string>
+
+    <!-- Wizard chrome -->
+    <string name="pair_title">Pair your Proxmark5</string>
+    <string name="step_of">Step %1$d of %2$d</string>
+    <string name="close">Close</string>
+    <string name="start">Start</string>
+    <string name="back">Back</string>
+    <string name="skip">Skip</string>
+    <string name="skip_for_now">Skip for now</string>
+    <string name="cancel">Cancel</string>
+    <string name="try_again">Try again</string>
+    <string name="open_terminal">Open terminal</string>
+    <string name="pair_help_link">Having trouble? Pairing help</string>
+    <string name="connecting">Connecting…</string>
+
+    <!-- 1. Welcome -->
+    <string name="welcome_title">Let\'s connect your Proxmark5</string>
+    <string name="welcome_title_repair">Pair or re-pair a Proxmark5</string>
+    <string name="welcome_body">This guide connects the app to a Proxmark5 with the Battery Wireless Module (BWM) over Bluetooth, and then protects it with a passkey.\n\nBefore you start:\n• The BWM is fitted and charged, or the PM5 is on USB power.\n• The PM5 is switched on.\n• The PM5 is within a couple of metres of your phone.\n• No other phone or computer is connected to it over Bluetooth. It accepts one at a time.</string>
+    <string name="welcome_body_repair">Use this to pair a new Proxmark5, or to pair again with one that no longer connects. That can happen after its paired-device list was cleared, after a BWM firmware update, or after this phone\'s Bluetooth pairing was removed.\n\nBefore you start, make sure the PM5 is switched on, nearby, and not connected to another phone or computer.</string>
+
+    <!-- 2. Permissions -->
+    <string name="perm_title">Allow Bluetooth access</string>
+    <string name="perm_body">Android will ask you to allow \"Nearby devices\". The app needs it to find and connect to the PM5, and does not use your location.\n\nAndroid will also ask to allow notifications. While the app is in the background, a notification shows the connection and lets you disconnect.</string>
+    <string name="perm_body_legacy">Android will ask you to allow \"Location\". On this Android version, that permission is needed to scan for Bluetooth devices. The app does not record or use your location.</string>
+    <string name="perm_denied_body">Bluetooth access was not allowed, so the app cannot find the PM5.\n\nTap App settings, then Permissions, and allow Nearby devices (called Location on older Android versions). Then come back here.</string>
+    <string name="bt_off_body">Bluetooth is turned off. Turn it on to continue.</string>
+    <string name="allow">Allow</string>
+    <string name="open_app_settings">App settings</string>
+    <string name="turn_on_bluetooth">Turn on Bluetooth</string>
+
+    <!-- 3. Find -->
+    <string name="find_title">Choose your Proxmark5</string>
+    <string name="find_body">Tap your device in the list. It is called \"Proxmark5\" unless it has been renamed with pm5 bwm name. Devices marked \"paired\" are already paired with this phone.</string>
+    <string name="scanning">Searching for nearby Proxmark5 devices…</string>
+    <string name="scan_nothing">Nothing found yet. Check that the PM5 is switched on and close by, and that nothing else is connected to it. If it still doesn\'t show up, tap Pairing help below.</string>
+    <string name="scan_again">Search again</string>
+    <string name="device_paired_phone">paired</string>
+    <string name="device_last">last used</string>
+
+    <!-- 3b. Forget the stale pairing -->
+    <string name="forget_title">Remove the old pairing</string>
+    <string name="forget_body">This phone still has a saved pairing for %1$s (%2$s). If the PM5 has forgotten this phone, that old pairing blocks the connection, so remove it first:\n\n1. Tap Open Bluetooth settings.\n2. Find %1$s and tap the settings icon (⚙ or ⓘ) next to it.\n3. Tap Forget or Unpair.\n4. Come back to this app. The guide continues on its own.\n\nIf the PM5 still accepts this phone, you can skip this step.</string>
+    <string name="open_bt_settings">Open Bluetooth settings</string>
+    <string name="forget_removed">Old pairing removed</string>
+
+    <!-- 4. Connect -->
+    <string name="connect_title">Connecting</string>
+    <string name="connect_body">Connecting to %1$s (%2$s).\n\nIf Android asks for a pairing code or PIN, enter the PM5\'s passkey. The factory passkey is 123456 unless it has been changed. If no dialog appears, pull down the notification shade: Android sometimes shows the request there.</string>
+    <string name="choose_other">Choose another device</string>
+    <string name="fix_pairing">Fix pairing</string>
+    <string name="problem_stale">The PM5 no longer accepts this phone\'s saved pairing. This happens when its paired-device list was cleared (pm5 bwm ble forget), or when its BWM firmware was reset or updated.\n\nTap Fix pairing to remove the old pairing on this phone and pair again.</string>
+    <string name="problem_pairing_failed">Pairing failed or was cancelled. Usually the passkey was wrong, or the prompt wasn\'t answered in time.\n\nTap Try again and enter the PM5\'s passkey. The factory passkey is 123456 unless it was changed. If you\'ve forgotten it, see Pairing help.</string>
+    <string name="problem_pairing_failed_new">Pairing failed or was cancelled. Tap Try again, and when Android asks, enter the new passkey %1$s.</string>
+    <string name="problem_unreachable">Could not connect to %1$s. Check that it is switched on, nearby and not connected to another device, then try again.</string>
+    <string name="problem_not_connected">The connection was closed. Tap Try again to reconnect.</string>
+    <string name="client_not_running_problem">The proxmark3 client is not running. Tap Try again to reconnect.</string>
+
+    <!-- 5. Secure -->
+    <string name="secure_title">Protect your Proxmark5</string>
+    <string name="secure_title_change">Change the passkey</string>
+    <string name="secure_body" tools:ignore="TypographyDashes">Pairing is turned off on this PM5. Anyone within Bluetooth range can connect to it and run commands.\n\nTurn pairing on with your own 6-digit passkey. After that, only phones and computers that know the passkey can connect. Write the passkey down: you\'ll need it to pair other devices. The app does not store it.\n\nThe app sends: pm5 bwm ble pairing --on -k &lt;passkey&gt;</string>
+    <string name="secure_body_change">This phone is paired. Set a new passkey if the PM5 still uses the factory passkey 123456, or if you just want to change it. Devices that are already paired stay paired.\n\nWrite the new passkey down: the app does not store it.</string>
+    <string name="passkey_hint">Passkey (6 digits)</string>
+    <string name="passkey_new">Random</string>
+    <string name="passkey_invalid">Enter exactly 6 digits</string>
+    <string name="passkey_weak">Choose a passkey that is harder to guess: not 123456, not one repeated digit, and not a sequence like 123456.</string>
+    <string name="turn_on_pairing">Turn on pairing</string>
+    <string name="set_passkey">Set passkey</string>
+    <string name="skip_not_recommended">Skip (not recommended)</string>
+
+    <!-- 5b. Securing -->
+    <string name="securing_title">Pair with your passkey</string>
+    <string name="securing_body">The PM5 now restarts its Bluetooth, and the app reconnects. When Android asks for the pairing code, enter:</string>
+    <string name="securing_body_change">The PM5 now restarts its Bluetooth, and this phone reconnects without a prompt. Use this passkey to pair other devices:</string>
+    <string name="securing_sending">Sending the command to the PM5…</string>
+    <string name="securing_restarting">The PM5 is restarting Bluetooth. Reconnecting…</string>
+    <string name="securing_failed">The PM5 did not accept the command:\n%1$s\n\nOpen the terminal to see the full output.</string>
+    <string name="securing_no_answer">The PM5 did not confirm the change. Open the terminal to see the client output, then try again.</string>
+    <string name="securing_no_bond">Pairing is now on, but Android hasn\'t finished pairing. Tap Try again, and enter the passkey above when Android asks.</string>
+
+    <!-- 6. Done -->
+    <string name="done_title">All set</string>
+    <string name="done_secured">%1$s (%2$s) is paired with this phone. Pairing is required, so only devices that know the passkey can connect.\n\nNext time, open the app and tap Reconnect.</string>
+    <string name="done_open">Connected to %1$s (%2$s).\n\nPairing is still off on the PM5, so anyone nearby can connect to it. You can turn it on later from the menu: Pair / re-pair Proxmark5.\n\nNext time, open the app and tap Reconnect.</string>
+    <string name="done_footer">\n\nIf the PM5 stops connecting, open the menu and choose Pairing help.</string>
+    <string name="change_passkey">Change passkey</string>
+
+    <!-- Problem dialog on the terminal screen -->
+    <string name="problem_dialog_title">Bluetooth pairing problem</string>
+    <string name="problem_dialog_stale">%1$s no longer accepts this phone\'s pairing, for example because its paired-device list was cleared or its BWM firmware was updated. Re-pair to fix it. This takes about a minute.</string>
+    <string name="problem_dialog_failed">Pairing with %1$s failed or was cancelled. Check the passkey (factory default 123456) and try again.</string>
+    <string name="repair">Re-pair</string>
+
+    <!-- Pairing help -->
+    <string name="help_title">Pairing help</string>
+    <string name="help_intro">Find your problem below. In most cases, re-pairing fixes it: the button below guides you step by step.</string>
+    <string name="help_btn_repair">Start re-pairing</string>
+    <string name="help_btn_status">Show the PM5\'s Bluetooth settings</string>
+    <string name="help_status_needs_connection">Connect to the PM5 first. This runs pm5 bwm ble status in the terminal.</string>
+
+    <string name="help_s_notfound_title">The PM5 doesn\'t appear in the list</string>
+    <string name="help_s_notfound_body">• Switch the PM5 on, and charge the BWM or connect USB power.\n• Bring it within a couple of metres of the phone.\n• Only one device can be connected over Bluetooth at a time. Disconnect any other phone or computer.\n• If Bluetooth was switched off on the PM5 (`pm5 bwm ble off`), connect over USB or Wi-Fi and switch it on with `pm5 bwm ble on`.\n• If it was renamed (`pm5 bwm name`), look for the new name.\n• Turn the phone\'s Bluetooth off and on again.</string>
+
+    <string name="help_s_repair_title">It was paired before, but no longer connects</string>
+    <string name="help_s_repair_body" tools:ignore="TypographyDashes">The phone and the PM5 each keep their own copy of the pairing. If one of them loses it, they can no longer connect. This usually happens when the PM5\'s paired-device list is cleared (`pm5 bwm ble forget`), when the BWM firmware is updated or reset, or when the pairing is removed on the phone.\n\nTo re-pair:\n1. Tap Start re-pairing above, or open the menu and choose Pair / re-pair Proxmark5.\n2. If the phone still has the old pairing, the app asks you to remove it in Bluetooth settings (Forget or Unpair).\n3. Connect, and enter the passkey when Android asks.\n\nIf it still fails, remove this phone from the PM5 too. Connect another way: over USB to a computer running the proxmark3 client, or over Wi-Fi. Run `pm5 bwm ble status` to list paired devices, then `pm5 bwm ble forget -i &lt;index&gt;`, or `pm5 bwm ble forget --all` to remove them all. Then re-pair.</string>
+
+    <string name="help_s_noprompt_title">Android never asks for the passkey</string>
+    <string name="help_s_noprompt_body">• Pull down the notification shade: Android sometimes shows the pairing request as a notification.\n• If pairing is off on the PM5, there is nothing to enter, and the app connects straight away. The guide then offers to turn pairing on.\n• Make sure no other app is connecting to the PM5 at the same time.</string>
+
+    <string name="help_s_failed_title">Pairing failed or was cancelled</string>
+    <string name="help_s_failed_body">Enter all 6 digits and confirm within about 30 seconds. Then tap Try again in the guide, or open the menu and choose Pair / re-pair Proxmark5.</string>
+
+    <string name="help_s_forgot_title">I forgot the passkey</string>
+    <string name="help_s_forgot_body">• The factory passkey is 123456.\n• Use any phone or computer that is still paired with the PM5, or connected over USB or Wi-Fi. Set a new passkey with `pm5 bwm ble pairing -k &lt;6 digits&gt;`. Paired devices stay paired.\n• The app never stores your passkey.</string>
+
+    <string name="help_s_full_title">The PM5 has too many paired devices</string>
+    <string name="help_s_full_body">The BWM remembers a limited number of paired devices. `pm5 bwm ble status` lists them. Remove old ones with `pm5 bwm ble forget -i &lt;index&gt;`.</string>
+
+    <string name="help_s_drops_title">The connection keeps dropping</string>
+    <string name="help_s_drops_body">• Stay within range. Walls and people shorten it.\n• Keep the BWM charged.\n• On battery, the PM5 may switch itself off when idle: see `pm5 bwm idle`.\n• Power saving can make the link slower: see `pm5 bwm powersave`.\n\nThe app reconnects on its own after short drops.</string>
+
+    <string name="help_s_off_title">Turning pairing off again</string>
+    <string name="help_s_off_body" tools:ignore="TypographyDashes">`pm5 bwm ble pairing --off` lets anyone in range connect again. This is not recommended.</string>
+</resources>

@@ -29,6 +29,12 @@ object Pm5Wire {
     const val CMD_PM5_BWM_BLE_NAME = 0x017F
     const val CMD_PM5_BWM_POWERSAVE = 0x0181
     const val CMD_PM5_BWM_GET_BATTERY = 0x0184
+    const val CMD_PM5_BWM_BLE = 0x0183
+    const val BWM_BLE_ACTION_STATUS = 0
+    const val BWM_BLE_ACTION_ENABLE = 1
+    const val BWM_BLE_ACTION_PAIRING = 2
+    const val BWM_BLE_ACTION_KEY = 3
+    const val BWM_BLE_ACTION_FORGET = 4
 
     const val PM3_SUCCESS = 0
     const val PM3_ENOTIMPL = -6

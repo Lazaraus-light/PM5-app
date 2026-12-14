@@ -1,6 +1,8 @@
 package io.github.lazaraus.pm5app
 
 import io.github.lazaraus.pm5app.ble.BwmProtocol
+import io.github.lazaraus.pm5app.ble.Pairing
+import io.github.lazaraus.pm5app.sim.BwmBleStatus
 import io.github.lazaraus.pm5app.sim.Pm5Capabilities
 import io.github.lazaraus.pm5app.sim.Pm5Wire
 import org.junit.Assert.assertEquals
@@ -88,6 +90,37 @@ class UpstreamContractTest {
         assertTrue(src("client/src/cmdparser.c").contains("return g_pm3_capabilities.compiled_with_bwm;"))
     }
 
+    @Test fun pairingCommandsMatchUpstream() {
+        val bwm = src("client/src/cmdbwm.c")
+        // Subcommands the pairing wizard and help screen use.
+        for (sub in listOf("pairing", "forget", "status", "on", "off")) {
+            assertTrue("pm5 bwm ble $sub missing", Regex("""\{"$sub",\s*\w+,\s*IfBwm""").containsMatchIn(bwm))
+        }
+        val pairing = bwm.substringAfter("static int CmdBwmBlePairing").substringBefore("static int CmdBwmBleForget")
+        assertTrue(pairing.contains("""arg_lit0(NULL, "on","""))
+        assertTrue(pairing.contains("""arg_lit0(NULL, "off","""))
+        assertTrue(pairing.contains("""arg_str0("k", "key","""))
+        assertTrue("passkey length", pairing.contains("keylen == ${Pairing.PASSKEY_LENGTH}"))
+        // The wizard watches for these lines to see whether the PM5 took the command.
+        assertTrue(pairing.contains(Pairing.OUTPUT_RESTARTING))
+        assertTrue(pairing.contains("the passkey must be exactly 6 digits"))
+        val bleAction = bwm.substringAfter("static int ble_action").substringBefore("static int CmdBwmBleStatus")
+        for (line in listOf("firmware built without the BWM link", "module refused or did not answer", "command timeout")) {
+            assertTrue("client no longer prints '$line'", bleAction.contains(line))
+            assertTrue(Pairing.OUTPUT_ERRORS.contains(line))
+        }
+        // Factory passkey the wizard and help text quote.
+        assertTrue(bwm.contains("""memcmp(st->passkey, "${Pairing.FACTORY_PASSKEY}", 6)"""))
+        val forget = bwm.substringAfter("static int CmdBwmBleForget").substringBefore("static int CmdBwmBleTxPower")
+        assertTrue(forget.contains("""arg_lit0(NULL, "all","""))
+        assertTrue(forget.contains("""arg_int0("i", "idx","""))
+        // Every command the app types must parse the way it is written.
+        assertEquals("pm5 bwm ble pairing --on -k 482913", Pairing.enablePairingCommand("482913"))
+        assertTrue(pairing.contains(Pairing.DISABLE_COMMAND))
+        assertTrue(forget.contains(Pairing.FORGET_ALL_COMMAND))
+        assertTrue(bwm.contains(Pairing.STATUS_COMMAND))
+    }
+
     // ---- part 2: compiled layout / IDs / CRC ----------------------------------------
 
     private fun c(key: String): String {
@@ -113,6 +146,23 @@ class UpstreamContractTest {
         assertEquals("%04x".format(Pm5Wire.RESPONSENG_POSTAMBLE_MAGIC), c("RESPONSENG_POSTAMBLE_MAGIC"))
     }
 
+    @Test fun bwmBleStatusLayoutMatchesC() {
+        assertEquals(BwmBleStatus.SIZE.toString(), c("sizeof_bwm_ble_status"))
+        assertEquals(BwmBleStatus.BONDED_MAX.toString(), c("BWM_BLE_BONDED_MAX"))
+        mapOf(
+            "BWM_BLE_ACTION_STATUS" to Pm5Wire.BWM_BLE_ACTION_STATUS,
+            "BWM_BLE_ACTION_ENABLE" to Pm5Wire.BWM_BLE_ACTION_ENABLE,
+            "BWM_BLE_ACTION_PAIRING" to Pm5Wire.BWM_BLE_ACTION_PAIRING,
+            "BWM_BLE_ACTION_KEY" to Pm5Wire.BWM_BLE_ACTION_KEY,
+            "BWM_BLE_ACTION_FORGET" to Pm5Wire.BWM_BLE_ACTION_FORGET,
+        ).forEach { (name, v) -> assertEquals(name, v.toString(), c(name)) }
+        val sample = BwmBleStatus(
+            bonding = true, passkey = "482913",
+            bonded = listOf(byteArrayOf(1, 2, 3, 4, 5, 6, 1)),
+        ).encode().joinToString("") { "%02x".format(it) }
+        assertEquals(c("bwm_ble_status_sample"), sample)
+    }
+
     @Test fun commandIdsMatchC() {
         mapOf(
             "CMD_PING" to Pm5Wire.CMD_PING,
@@ -122,6 +172,7 @@ class UpstreamContractTest {
             "CMD_PM5_BWM_BLE_NAME" to Pm5Wire.CMD_PM5_BWM_BLE_NAME,
             "CMD_PM5_BWM_POWERSAVE" to Pm5Wire.CMD_PM5_BWM_POWERSAVE,
             "CMD_PM5_BWM_GET_BATTERY" to Pm5Wire.CMD_PM5_BWM_GET_BATTERY,
+            "CMD_PM5_BWM_BLE" to Pm5Wire.CMD_PM5_BWM_BLE,
         ).forEach { (name, id) -> assertEquals(name, "%04x".format(id), c(name)) }
         assertEquals("0", c("BWM_BLE_NAME_ACTION_GET"))
         assertEquals("0", c("BWM_POWERSAVE_ACTION_GET"))

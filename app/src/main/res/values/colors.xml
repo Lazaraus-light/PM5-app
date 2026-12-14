@@ -8,4 +8,5 @@
     <color name="status_idle">#FF3A434D</color>
     <color name="status_busy">#FFE0A93B</color>
     <color name="status_ok">#FF35C2A5</color>
+    <color name="problem_bg">#FF3A2626</color>
 </resources>

@@ -42,9 +42,18 @@ class BwmBleLink(private val context: Context, private val listener: Listener) {
     interface Listener {
         fun onLinkState(state: State, detail: String)
         fun onLinkData(data: ByteArray)
+        /** The link stopped retrying because of a pairing problem the user must fix. */
+        fun onLinkProblem(problem: Problem) {}
     }
 
     enum class State { DISCONNECTED, CONNECTING, READY }
+
+    enum class Problem {
+        /** The phone has a bond the PM5 no longer accepts: forget it on the phone and pair again. */
+        STALE_BOND,
+        /** Pairing was cancelled or the passkey was wrong. */
+        PAIRING_FAILED,
+    }
 
     companion object {
         private const val TAG = "BwmBleLink"
@@ -71,6 +80,9 @@ class BwmBleLink(private val context: Context, private val listener: Listener) {
     private var reconnectAttempts = 0
     private var bondReceiverRegistered = false
     private var cccdRetriedAfterBond = false
+    private var connectedThisAttempt = false
+    private var dropsAfterConnect = 0
+    private var bondingStarted = false
 
     // ---- TX path ----------------------------------------------------------
     private val txQueue = LinkedBlockingQueue<ByteArray>()
@@ -133,6 +145,7 @@ class BwmBleLink(private val context: Context, private val listener: Listener) {
     fun connect(address: String) = handler.post {
         userDisconnect = false
         reconnectAttempts = 0
+        dropsAfterConnect = 0
         deviceAddress = address
         openGatt()
     }
@@ -163,6 +176,8 @@ class BwmBleLink(private val context: Context, private val listener: Listener) {
         }
         closeGatt()
         cccdRetriedAfterBond = false
+        connectedThisAttempt = false
+        bondingStarted = false
         setState(State.CONNECTING, if (reconnectAttempts == 0) "connecting to $address" else "reconnecting ($reconnectAttempts)")
         gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
     }
@@ -186,6 +201,21 @@ class BwmBleLink(private val context: Context, private val listener: Listener) {
         val delay = minOf(1000L * reconnectAttempts, 5000L)
         setState(State.CONNECTING, "$reason - retrying in ${delay / 1000}s")
         handler.postDelayed({ openGatt() }, delay)
+    }
+
+    /** Whether the phone holds a bond for the current device. */
+    val phoneBonded: Boolean
+        get() = runCatching {
+            deviceAddress?.let { adapter?.getRemoteDevice(it)?.bondState == BluetoothDevice.BOND_BONDED }
+        }.getOrNull() == true
+
+    /** Stop retrying and report a problem only the user can fix. */
+    private fun giveUp(problem: Problem, detail: String) {
+        userDisconnect = true
+        handler.removeCallbacksAndMessages(null)
+        closeGatt()
+        setState(State.DISCONNECTED, detail)
+        listener.onLinkProblem(problem)
     }
 
     private fun setState(s: State, detail: String) {
@@ -221,7 +251,7 @@ class BwmBleLink(private val context: Context, private val listener: Listener) {
         setState(State.CONNECTING, why)
     }
 
-    /** BWM can be configured (`bwm ble pairing`) to require a passkey. */
+    /** BWM can be configured (`pm5 bwm ble pairing`) to require a passkey. */
     private val bondReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, i: Intent) {
             val dev: BluetoothDevice? = if (Build.VERSION.SDK_INT >= 33)
@@ -233,7 +263,9 @@ class BwmBleLink(private val context: Context, private val listener: Listener) {
                 val g = gatt ?: return@post
                 when (bs) {
                     BluetoothDevice.BOND_BONDED -> enableNotifications(g)
-                    BluetoothDevice.BOND_NONE -> fail(g, "pairing failed or was cancelled")
+                    BluetoothDevice.BOND_NONE ->
+                        if (bondingStarted) giveUp(Problem.PAIRING_FAILED, "pairing failed or was cancelled")
+                        else fail(g, "pairing removed")
                 }
             }
         }
@@ -247,7 +279,13 @@ class BwmBleLink(private val context: Context, private val listener: Listener) {
             )
             bondReceiverRegistered = true
         }
-        setState(State.CONNECTING, "pairing - enter the BWM passkey if asked")
+        if (g.device.bondState == BluetoothDevice.BOND_BONDED) {
+            // Already bonded, yet the PM5 still refuses the link: its copy of the keys is gone.
+            giveUp(Problem.STALE_BOND, "the PM5 no longer accepts this phone's pairing")
+            return
+        }
+        bondingStarted = true
+        setState(State.CONNECTING, "pairing - enter the PM5 passkey when Android asks")
         if (g.device.bondState != BluetoothDevice.BOND_BONDING) g.device.createBond()
     }
 
@@ -256,12 +294,20 @@ class BwmBleLink(private val context: Context, private val listener: Listener) {
             handler.post {
                 if (g != gatt) { g.close(); return@post }
                 if (newState == BluetoothProfile.STATE_CONNECTED && status == BluetoothGatt.GATT_SUCCESS) {
+                    connectedThisAttempt = true
                     setState(State.CONNECTING, "connected, negotiating MTU")
                     if (!g.requestMtu(DESIRED_MTU)) g.discoverServices()
                     // Some stacks never call back onMtuChanged; fall back to discovery.
                     handler.postDelayed({ if (gatt == g && dataChar == null && mtu == BwmProtocol.DEFAULT_MTU) g.discoverServices() }, 2000)
                 } else {
                     val was = state
+                    if (was != State.READY && connectedThisAttempt) dropsAfterConnect++
+                    if (!userDisconnect && was != State.READY && !bondingStarted &&
+                        Pairing.isStaleBond(phoneBonded, status, dropsAfterConnect)
+                    ) {
+                        giveUp(Problem.STALE_BOND, "the PM5 no longer accepts this phone's pairing (status $status)")
+                        return@post
+                    }
                     closeGatt()
                     if (userDisconnect) setState(State.DISCONNECTED, "disconnected")
                     else scheduleReconnect(if (was == State.READY) "link lost (status $status)" else "connect failed (status $status)")
@@ -298,6 +344,7 @@ class BwmBleLink(private val context: Context, private val listener: Listener) {
                     BluetoothGatt.GATT_SUCCESS -> {
                         g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
                         reconnectAttempts = 0
+                        dropsAfterConnect = 0
                         setState(State.READY, "ready (MTU $mtu)")
                     }
                     BluetoothGatt.GATT_INSUFFICIENT_AUTHENTICATION,

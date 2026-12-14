@@ -23,6 +23,7 @@ import com.termux.terminal.TerminalSessionClient
 import io.github.lazaraus.pm5app.ble.BwmBleLink
 import io.github.lazaraus.pm5app.bridge.ClientBridge
 import io.github.lazaraus.pm5app.client.ClientRuntime
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.concurrent.thread
 
 /**
@@ -40,7 +41,13 @@ class Pm5Service : Service(), BwmBleLink.Listener {
         val target: String?,
         val clientRunning: Boolean,
         val preparing: Boolean,
-    )
+        /** BLE only: a pairing problem that stopped the link from retrying. */
+        val problem: BwmBleLink.Problem? = null,
+        /** BLE only: the device's address. */
+        val address: String? = null,
+    ) {
+        val bleReady get() = mode == Mode.BLE && linkState == BwmBleLink.State.READY
+    }
 
     interface Ui {
         fun onStatus(status: Status)
@@ -70,6 +77,15 @@ class Pm5Service : Service(), BwmBleLink.Listener {
     var ui: Ui? = null
         set(value) { field = value; value?.onStatus(status) }
 
+    /** Extra status observers (e.g. the pairing wizard), called on the main thread. */
+    private val listeners = CopyOnWriteArraySet<(Status) -> Unit>()
+
+    fun addStatusListener(l: (Status) -> Unit) { listeners.add(l); l(status) }
+    fun removeStatusListener(l: (Status) -> Unit) { listeners.remove(l) }
+
+    /** Whether the phone holds a Bluetooth bond with the current BLE device. */
+    val phoneBonded get() = link.phoneBonded
+
     override fun onCreate() {
         super.onCreate()
         link = BwmBleLink(applicationContext, this)
@@ -96,7 +112,7 @@ class Pm5Service : Service(), BwmBleLink.Listener {
         disconnect()
         bridge = ClientBridge { link.send(it) }
         clientPort = bridge!!.clientPort
-        update(Mode.BLE, BwmBleLink.State.CONNECTING, "connecting", "$name ($address)")
+        update(Mode.BLE, BwmBleLink.State.CONNECTING, "connecting", "$name ($address)", address)
         goForeground()
         link.connect(address)
     }
@@ -124,6 +140,19 @@ class Pm5Service : Service(), BwmBleLink.Listener {
         stopClient()
         startClient()
     }
+
+    /**
+     * Type a command into the running client, as if entered at its prompt.
+     * Returns false when no client is running.
+     */
+    fun runCommand(command: String): Boolean {
+        val s = session?.takeIf { it.isRunning } ?: return false
+        s.write(command + "\r")
+        return true
+    }
+
+    /** Text the client has printed so far (scrollback and screen). */
+    fun transcript(): String = session?.emulator?.screen?.transcriptText ?: ""
 
     fun disconnect() {
         stopClient()
@@ -206,10 +235,19 @@ class Pm5Service : Service(), BwmBleLink.Listener {
         bridge?.toClient(data)
     }
 
+    override fun onLinkProblem(problem: BwmBleLink.Problem) {
+        main.post {
+            if (status.mode != Mode.BLE) return@post
+            status = status.copy(problem = problem)
+            publish()
+        }
+    }
+
     override fun onLinkState(state: BwmBleLink.State, detail: String) {
         main.post {
             if (status.mode != Mode.BLE) return@post
-            status = status.copy(linkState = state, detail = detail)
+            val problem = if (state == BwmBleLink.State.READY) null else status.problem
+            status = status.copy(linkState = state, detail = detail, problem = problem)
             publish()
             // The client is started once the GATT pipe is up; on a later
             // reconnect the running client simply resumes over the same socket.
@@ -219,13 +257,14 @@ class Pm5Service : Service(), BwmBleLink.Listener {
 
     // ---- plumbing ------------------------------------------------------------
 
-    private fun update(mode: Mode, linkState: BwmBleLink.State?, detail: String, target: String?) {
-        status = Status(mode, linkState, detail, target, session?.isRunning == true, preparing = false)
+    private fun update(mode: Mode, linkState: BwmBleLink.State?, detail: String, target: String?, address: String? = null) {
+        status = Status(mode, linkState, detail, target, session?.isRunning == true, preparing = false, address = address)
         publish()
     }
 
     private fun publish() {
         ui?.onStatus(status)
+        listeners.forEach { it(status) }
         if (status.mode != Mode.NONE) {
             runCatching { getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification()) }
         }
@@ -243,7 +282,9 @@ class Pm5Service : Service(), BwmBleLink.Listener {
         }
         if (wakeLock == null) {
             wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pm5app:link") // released in disconnect(); long attacks must not be cut off by a timeout.apply { setReferenceCounted(false); acquire() }
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pm5app:link")
+                // Released in disconnect(); long-running commands must not be cut off by a timeout.
+                .apply { setReferenceCounted(false); acquire() }
         }
     }
 
