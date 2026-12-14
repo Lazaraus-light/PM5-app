@@ -60,7 +60,10 @@ firmware flashing (the PM5 bootloader is USB-only).
 ## Install
 
 1. Download `PM5-<version>.apk` from the [latest release](https://github.com/Lazaraus-light/PM5-app/releases/latest).
-   The release notes list its SHA-256 and the signing certificate's fingerprint.
+   The release notes list its SHA-256 and the signing certificate's fingerprint. Every
+   release from 1.0.0 on is signed with the same certificate (`CN=PM5`), SHA-256
+   `1267a4bc42d3131b0420cd1f86a9b4059cfb2ca3b0ffa38bbd46e3a0eb07fe37`. Check it with
+   `apksigner verify --print-certs PM5-<version>.apk`.
 2. Open it on your phone and allow installing from that source.
 3. Switch on the BWM and open **PM5**. A step-by-step guide pairs the phone with your
    Proxmark5 and protects it with a passkey. To run it again later, use ⋮ →

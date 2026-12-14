@@ -117,8 +117,13 @@ jobs:
           fi
           certs="$("$apksigner" verify --print-certs "$apk")"
           echo "$certs"
-          dn="$(sed -n 's/^Signer #1 certificate DN: //p' <<<"$certs")"
-          fingerprint="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<<"$certs")"
+          # apksigner <= 36 prints "Signer #1 certificate DN: …", 37+ prints "V2 Signer: certificate DN: …".
+          dn="$(sed -nE 's/^.*[Ss]igner.*certificate DN: //p' <<<"$certs" | head -1)"
+          fingerprint="$(sed -nE 's/^.*[Ss]igner.*certificate SHA-256 digest: //p' <<<"$certs" | head -1)"
+          if [[ -z "$dn" || ! "$fingerprint" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Could not read the signing certificate from apksigner's output"
+            exit 1
+          fi
           if [[ "$REF" == refs/tags/v* ]]; then
             if [[ "$dn" == *"CN=Android Debug"* ]]; then
               echo "::error::Release APK is signed with a debug key"
