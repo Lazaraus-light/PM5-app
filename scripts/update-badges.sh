@@ -36,6 +36,7 @@ termux="$(toml termux)"
 core_ktx="$(toml core-ktx)"
 appcompat="$(toml appcompat)"
 material="$(toml material)"
+kotlin="$(toml buildfix-kotlin-gradle-plugin)"
 # The pinned submodule commit, from the index: works without the submodule's history.
 pm3="$(git ls-tree HEAD third_party/proxmark3 | awk '{print substr($3, 1, 9)}')"
 [[ -n "$pm3" ]] || die "third_party/proxmark3 is not a submodule commit"
@@ -53,7 +54,8 @@ android_name() {
 esc() { local s="${1//-/--}"; s="${s//_/__}"; printf '%s' "${s// /%20}"; }
 
 badge() { # label message color logo alt
-  local url="https://img.shields.io/badge/$(esc "$1")-$(esc "$2")-$3"
+  local url
+  url="https://img.shields.io/badge/$(esc "$1")-$(esc "$2")-$3"
   [[ -n "$4" ]] && url+="?logo=$4&logoColor=white"
   printf '  <img src="%s" alt="%s">\n' "$url" "$5"
 }
@@ -64,7 +66,7 @@ block="$(
   badge "version" "$app_version" "35c2a5" "" "Version $app_version"
   badge "Android" "$(android_name "$min_sdk")+ (API $min_sdk)" "3DDC84" "android" "Android $(android_name "$min_sdk") or later"
   badge "target SDK" "$target_sdk" "3DDC84" "android" "Target SDK $target_sdk"
-  badge "Kotlin" "AGP built-in" "7F52FF" "kotlin" "Kotlin"
+  badge "Kotlin" "$kotlin" "7F52FF" "kotlin" "Kotlin $kotlin"
   badge "AGP" "$agp" "3DDC84" "android" "Android Gradle Plugin $agp"
   badge "Gradle" "$gradle" "02303A" "gradle" "Gradle $gradle"
   badge "JDK" "${jdk//_/.}" "437291" "openjdk" "JDK ${jdk//_/.}"

@@ -40,6 +40,16 @@ transitive packages included, daily and on every PR. Without it the alerts would
 the Actions. Once the repo is public, the same workflow also runs **dependency review** on PRs
 and fails one that adds a package with a known vulnerability of moderate severity or higher.
 
+Some vulnerable packages come in through the build tools (AGP and the Kotlin Gradle plugin),
+not through anything the app declares. Dependabot can't update those itself
+(`security_update_dependency_not_found`). The root `build.gradle.kts` therefore raises them with
+Gradle dependency constraints, which only change versions on the build classpath. The versions
+are the `buildfix-*` entries in `gradle/libs.versions.toml`, which Dependabot keeps current. To
+handle a new alert of this kind, add a `buildfix-*` version and library, then add the library to
+the list in `build.gradle.kts`. Check with `./gradlew buildEnvironment` that it resolves to the
+fixed version. Remove an entry once AGP itself depends on a fixed version. None of these
+packages ships in the APK.
+
 A version bump also changes the README's dependency badges, which **Checks** verifies with
 `scripts/update-badges.sh --check`. When a Dependabot PR fails there, check out its branch, run
 `scripts/update-badges.sh`, and push the README change to the PR. The same applies when you
