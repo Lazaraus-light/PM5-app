@@ -28,6 +28,11 @@ with `WIP:` or `[WIP]`, or marking the PR as a draft. Undo it to turn auto-merge
 Dependabot PRs are exempt from the branch-name and issue rules. They auto-merge like any
 other PR once checks pass, so add `no-automerge` to any update you want to review first.
 
+A version bump also changes the README's dependency badges, which **Checks** verifies with
+`scripts/update-badges.sh --check`. When a Dependabot PR fails there, check out its branch, run
+`scripts/update-badges.sh`, and push the README change to the PR. The same applies when you
+change a version by hand (`app.version`, SDK levels, NDK, Gradle, the proxmark3 submodule).
+
 ## Required checks
 
 These names are listed in `.github/rulesets/protect-main.json` and must match the job names.
