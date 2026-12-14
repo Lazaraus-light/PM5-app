@@ -82,6 +82,18 @@ Guides live in [`docs/`](docs/): [usage](docs/usage.md), [architecture](docs/arc
 - Bumping `third_party/proxmark3`: follow [docs/building.md](docs/building.md#updating-the-proxmark3-client),
   and run the [hardware checklist](docs/hardware-test-checklist.md) with a real PM5 + BWM before merging.
 
+## Releasing
+
+1. In a PR, bump `app.version` in `gradle.properties` following
+   [the versioning rules](docs/building.md#versioning), and merge it.
+2. Tag the merge commit on `main` and push the tag:
+   `git tag -a v<app.version> -m "PM5 <app.version>" && git push origin v<app.version>`.
+3. The **APK** workflow checks that the tag matches `app.version`, builds and signs
+   `PM5-<version>.apk` with the release key, and publishes the GitHub release. It fails if the
+   signing secrets are missing.
+4. Install the APK over the previous version on a real phone, and run the
+   [hardware checklist](docs/hardware-test-checklist.md) for anything that touches the link.
+
 ## Troubleshooting
 
 - **PR policy fails:** check the branch name (`42-some-slug`, lowercase), that issue #42 is open,

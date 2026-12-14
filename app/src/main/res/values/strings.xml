@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PM5 App</string>
+    <string name="app_name">PM5</string>
     <string name="empty_title">Proxmark5</string>
     <string name="empty_detail">Connect to the Battery Wireless Module over Bluetooth to get the full Iceman client.</string>
     <string name="connect_ble">Connect (Bluetooth)…</string>

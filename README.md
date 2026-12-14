@@ -4,7 +4,7 @@
   <a href="https://github.com/Lazaraus-light/PM5-app/actions/workflows/ci.yml"><img src="https://github.com/Lazaraus-light/PM5-app/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-# PM5 App
+# PM5
 
 An Android app that runs the full RfidResearchGroup (Iceman) proxmark3 client on your phone
 and connects it to a **Proxmark5 with the Battery Wireless Module (BWM)** over Bluetooth LE,
@@ -39,9 +39,10 @@ firmware flashing (the PM5 bootloader is USB-only).
 
 ## Install
 
-1. Download the APK from the latest [CI run or release](https://github.com/Lazaraus-light/PM5-app/actions/workflows/apk.yml).
+1. Download `PM5-<version>.apk` from the [latest release](https://github.com/Lazaraus-light/PM5-app/releases/latest).
+   The release notes list its SHA-256 and the signing certificate's fingerprint.
 2. Open it on your phone and allow installing from that source.
-3. Switch on the BWM and open **PM5 App**. A step-by-step guide pairs the phone with your
+3. Switch on the BWM and open **PM5**. A step-by-step guide pairs the phone with your
    Proxmark5 and protects it with a passkey. To run it again later, use ⋮ →
    **Pair / re-pair Proxmark5**. If something goes wrong, use ⋮ → **Pairing help**.
 
@@ -87,19 +88,20 @@ Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 | Name | Stored in | Used for |
 |---|---|---|
 | `AUTOMERGE_TOKEN` _(optional)_ | Repository secret | Lets auto-merges trigger workflows on `main` |
-| `PM5_KEYSTORE`, `PM5_KEYSTORE_PASSWORD`, `PM5_KEY_ALIAS`, `PM5_KEY_PASSWORD` _(optional)_ | Local `.env` / shell only | Signing release APKs with your own key. Without them, release APKs use the debug key. |
+| `PM5_KEYSTORE_BASE64`, `PM5_KEYSTORE_PASSWORD`, `PM5_KEY_ALIAS`, `PM5_KEY_PASSWORD` | Repository secrets | Signing release APKs with the project key, so updates install over earlier versions. **Required for tagged releases** ([how to create them](docs/building.md#creating-the-release-key-once)). |
+| `PM5_KEYSTORE`, `PM5_KEYSTORE_PASSWORD`, `PM5_KEY_ALIAS`, `PM5_KEY_PASSWORD` _(optional)_ | Local `.env` / shell only | Signing local release builds with the same key |
 
 ## Local development
 
 ```sh
 scripts/check.sh                       # same checks as CI: unit + contract tests, lint, debug APK
-./gradlew assembleDebug                # APK: app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleDebug                # APK: app/build/outputs/apk/debug/PM5-debug.apk
 ./gradlew connectedDebugAndroidTest    # end-to-end tests on a connected phone or emulator
 ```
 
 ## License
 
-The PM5 App is © 2026 Jøran Svartsund and released under the [MIT License](LICENSE).
+The PM5 app is © 2026 Jøran Svartsund and released under the [MIT License](LICENSE).
 
 The proxmark3 client, its dictionaries and its Lua scripts are **not** part of that: they are
 code from the [RfidResearchGroup proxmark3](https://github.com/RfidResearchGroup/proxmark3)

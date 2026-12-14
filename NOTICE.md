@@ -5,7 +5,7 @@ Related documentation: [README](README.md) · [LICENSE](LICENSE)
 This repository and the APK it builds contain code by different authors. This file lists who
 owns what and which license applies to each part.
 
-## The PM5 App: © 2026 Jøran Svartsund, MIT License
+## The PM5 app: © 2026 Jøran Svartsund, MIT License
 
 The app itself is written by Jøran Svartsund and released under the [MIT License](LICENSE).
 That covers only the files written for this project:

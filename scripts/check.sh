@@ -28,7 +28,7 @@ echo "== unit tests, lint, debug build"
   -Ppm3.abis="${PM3_ABIS:-arm64-v8a}" \
   testDebugUnitTest lintDebug assembleDebug
 
-apk=app/build/outputs/apk/debug/app-debug.apk
+apk=app/build/outputs/apk/debug/PM5-debug.apk
 echo "== APK sanity: $apk"
 listing="$(unzip -l "$apk")"   # captured first: grep -q + pipefail would SIGPIPE unzip
 for f in lib/arm64-v8a/libproxmark3.so lib/arm64-v8a/libtermux.so assets/pm3/index.txt assets/pm3/version.txt; do

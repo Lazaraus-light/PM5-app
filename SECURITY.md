@@ -20,7 +20,7 @@ Only the latest release (or the default branch, if there are no releases) gets s
 | Issue | Impact | Status | Tracking |
 |---|---|---|---|
 | BWM BLE pairing is off by default (upstream firmware), so anyone in range can connect to the PM5 | Unauthorised use of the Proxmark nearby | The first-start pairing guide turns it on with a random passkey (`pm5 bwm ble pairing --on -k <passkey>`); skipping is possible but flagged as not recommended ([usage](docs/usage.md#first-start-the-pairing-guide)). The passkey is never stored by the app | Upstream default, mitigated in app |
-| Release APKs are signed with the debug key unless `PM5_KEYSTORE` is configured | A different build signed with a debug key could install over it | Configure a release key for shared builds ([building](docs/building.md#signing)) | — |
+| v0.1.0 was signed with a throw-away CI debug key | It cannot be updated in place: uninstall it before installing 1.0.0 or later | From 1.0.0, releases are signed with the project release key from repository secrets; tag builds fail without it, and the certificate fingerprint is in each release's notes ([building](docs/building.md#signing)) | Fixed in 1.0.0 |
 | The bridge between the client and BLE is a local abstract socket | Other apps could try to connect to it | Name is random per connection and peers with another uid are rejected (`ClientBridge`) | Mitigated |
 
 ## If a token or secret leaks

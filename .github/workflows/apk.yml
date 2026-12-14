@@ -1,6 +1,11 @@
 # Builds installable APKs (arm64-v8a + armeabi-v7a) and uploads them as a
 # workflow artifact. On a v* tag it also attaches the APK to a GitHub Release.
 # Not a required check: the "Checks" job already builds a debug APK.
+#
+# Signing: with the PM5_KEYSTORE_BASE64 / PM5_KEYSTORE_PASSWORD / PM5_KEY_ALIAS /
+# PM5_KEY_PASSWORD repository secrets set, APKs are signed with the project's
+# release key, so each release installs over the previous one. Without them,
+# non-release builds fall back to a throw-away debug key, and tag builds fail.
 name: APK
 
 on:
@@ -28,22 +33,108 @@ jobs:
         with:
           persist-credentials: false
           submodules: true
-      - name: Build release APK (signed with the debug key unless PM5_KEYSTORE is configured)
-        run: ./gradlew --no-daemon --console=plain assembleRelease
-      - name: Name the APK
+
+      - name: Read the app version
+        id: version
         env:
+          REF: ${{ github.ref }}
           REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          ver="$(git describe --tags --always)"
+          ver="$(sed -n 's/^app\.version=//p' gradle.properties)"
+          if [[ ! "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::app.version '$ver' in gradle.properties is not MAJOR.MINOR.PATCH"
+            exit 1
+          fi
+          if [[ "$REF" == refs/tags/v* && "$REF_NAME" != "v$ver" ]]; then
+            echo "::error::Tag $REF_NAME does not match app.version $ver in gradle.properties. Bump app.version in a PR first."
+            exit 1
+          fi
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+
+      - name: Unpack the release signing key
+        env:
+          REF: ${{ github.ref }}
+          KEYSTORE_B64: ${{ secrets.PM5_KEYSTORE_BASE64 }}
+          KEYSTORE_PATH: ${{ runner.temp }}/pm5-release.jks
+        run: |
+          set -euo pipefail
+          if [[ -z "$KEYSTORE_B64" ]]; then
+            if [[ "$REF" == refs/tags/v* ]]; then
+              echo "::error::The PM5_KEYSTORE_BASE64 secret is missing. A release must be signed with the project key (see docs/building.md)."
+              exit 1
+            fi
+            echo "::notice::No release key available: this APK is signed with a throw-away debug key. Fine for testing, but it cannot update an installed release."
+            exit 0
+          fi
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_PATH"
+
+      - name: Build release APK
+        env:
+          PM5_KEYSTORE: ${{ runner.temp }}/pm5-release.jks
+          PM5_KEYSTORE_PASSWORD: ${{ secrets.PM5_KEYSTORE_PASSWORD }}
+          PM5_KEY_ALIAS: ${{ secrets.PM5_KEY_ALIAS }}
+          PM5_KEY_PASSWORD: ${{ secrets.PM5_KEY_PASSWORD }}
+          PM5_REQUIRE_RELEASE_KEY: ${{ startsWith(github.ref, 'refs/tags/v') }}
+        run: ./gradlew --no-daemon --console=plain assembleRelease
+
+      - name: Remove the signing key
+        if: always()
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/pm5-release.jks
+        run: rm -f "$KEYSTORE_PATH"
+
+      - name: Check the signature and name the APK
+        env:
+          REF: ${{ github.ref }}
+          VERSION: ${{ steps.version.outputs.version }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/PM5-release.apk
+          apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          certs="$("$apksigner" verify --print-certs "$apk")"
+          echo "$certs"
+          dn="$(sed -n 's/^Signer #1 certificate DN: //p' <<<"$certs")"
+          fingerprint="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<<"$certs")"
+          if [[ "$REF" == refs/tags/v* ]]; then
+            if [[ "$dn" == *"CN=Android Debug"* ]]; then
+              echo "::error::Release APK is signed with a debug key"
+              exit 1
+            fi
+            name="PM5-${VERSION}.apk"
+          else
+            name="PM5-${VERSION}-dev.${SHA:0:7}.apk"
+          fi
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk "out/PM5-app-${ver}.apk"
+          cp "$apk" "out/$name"
           (cd out && sha256sum ./*.apk > SHA256SUMS.txt)
+          apk_sha="$(sha256sum "out/$name" | cut -d' ' -f1)"
+          {
+            echo "## Install"
+            echo
+            echo "Download **${name}** below and open it on your phone (Android 8.0 or later)."
+            echo "Updating from an earlier release signed with the same key keeps your files and settings."
+            echo
+            echo "## Verify"
+            echo
+            echo "| | SHA-256 |"
+            echo "|---|---|"
+            echo "| \`${name}\` | \`${apk_sha}\` |"
+            echo "| Signing certificate (${dn}) | \`${fingerprint}\` |"
+            echo
+            echo "Check the certificate with \`apksigner verify --print-certs ${name}\`."
+            echo
+          } > release-notes.md
           ls -l out
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: pm5-app-apk
-          path: out/
+          name: pm5-apk
+          path: |
+            out/
+            release-notes.md
           if-no-files-found: error
 
   release:
@@ -57,11 +148,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: pm5-app-apk
-          path: out
+          name: pm5-apk
+          path: dist
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPO: ${{ github.repository }}
-        run: gh release create "$TAG" out/* --repo "$REPO" --title "$TAG" --generate-notes
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" dist/out/*.apk dist/out/SHA256SUMS.txt \
+            --repo "$REPO" --title "PM5 $TAG" \
+            --notes-file dist/release-notes.md --generate-notes
