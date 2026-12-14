@@ -1,0 +1,77 @@
+# CodeQL code scanning (advanced setup).
+#
+# GitHub's default setup can't build this app: AGP needs NDK 28.2 to configure the project,
+# and default setup can't install it (#22). Here the NDK is installed first and the Kotlin is
+# compiled by hand. Default setup must stay off (scripts/setup-github.sh does that), because
+# GitHub rejects advanced-setup results while it is on.
+#
+# Not analysed: third_party/proxmark3 (upstream code, not checked out here).
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 3 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read # workflow run metadata for the upload
+      security-events: write # upload results
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: java-kotlin
+            build-mode: manual
+          - language: actions
+            build-mode: none
+          - language: c-cpp # tools/pm3-contract
+            build-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install JDK 17
+        if: matrix.build-mode == 'manual'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install the NDK the build expects
+        if: matrix.build-mode == 'manual'
+        run: |
+          set -euo pipefail
+          ndk="$(sed -n 's/.*ndkVersion = "\([^"]*\)".*/\1/p' app/build.gradle.kts)"
+          [[ -n "$ndk" ]] || { echo "::error::ndkVersion not found in app/build.gradle.kts"; exit 1; }
+          # `yes` dies of SIGPIPE when sdkmanager stops reading; that is not a failure.
+          { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" >/dev/null
+
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          queries: security-extended
+
+      - name: Compile the app (Kotlin only, no native client)
+        if: matrix.build-mode == 'manual'
+        run: ./gradlew --no-daemon --no-build-cache --console=plain :app:compileDebugKotlin :app:compileDebugUnitTestKotlin
+
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}

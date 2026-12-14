@@ -56,6 +56,12 @@ These names are listed in `.github/rulesets/protect-main.json` and must match th
 | Secret scan | `ci.yml` | gitleaks over the full git history |
 | Workflow lint | `ci.yml` | Actions pinned to SHAs, `actionlint`, `zizmor` |
 
+On top of these, the ruleset's **code scanning** rule stops a PR that adds a CodeQL alert of
+high or critical severity. **CodeQL** (`codeql.yml`) analyses the Kotlin, the workflows and
+`tools/` on every PR, on `main` and weekly. It uses GitHub's *advanced* setup, because the
+one-click default setup can't install the NDK that the Android build needs to configure
+(#22). Leave default setup off: GitHub rejects advanced results while it is on.
+
 To add a required check: add the job, add its `name` to the ruleset file, then run
 `scripts/setup-github.sh --settings-only`.
 
@@ -76,7 +82,7 @@ GitHub Free turns some protections on only for public repositories. Do this in o
 2. Run gitleaks over the whole history, and read the README, docs and issues as a stranger would.
 3. Make the repository public (Settings → General → Danger Zone).
 4. Right away, `scripts/setup-github.sh --settings-only`. This turns on secret scanning, push
-   protection, private vulnerability reporting and CodeQL code scanning.
+   protection and private vulnerability reporting, and adds the ruleset's CodeQL rule.
 5. In Settings → Advanced Security, turn on **Dependabot malware alerts**. There is no API
    for it.
 6. `scripts/setup-github.sh --check` again: now everything must pass.
