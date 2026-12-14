@@ -41,6 +41,7 @@ import com.termux.terminal.TerminalSession
 import com.termux.terminal.TerminalSessionClient
 import com.termux.view.TerminalViewClient
 import io.github.lazaraus.pm5app.ble.BwmBleLink
+import io.github.lazaraus.pm5app.power.PowerPolicy
 import io.github.lazaraus.pm5app.ble.BwmScanner
 import io.github.lazaraus.pm5app.ble.FoundDevice
 import io.github.lazaraus.pm5app.client.ClientRuntime
@@ -189,10 +190,7 @@ class MainActivity : AppCompatActivity(), Pm5Service.Ui {
                 status.mode == Pm5Service.Mode.BLE && service?.session == null -> status.detail
                 else -> getString(R.string.empty_detail)
             }
-            window.apply {
-                if (status.clientRunning) addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                else clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            }
+            applyKeepScreenOn(status)
             invalidateOptionsMenu()
             maybeShowProblem(status)
         }
@@ -353,6 +351,36 @@ class MainActivity : AppCompatActivity(), Pm5Service.Ui {
             .show()
     }
 
+    // ---- screen ------------------------------------------------------------------------------
+
+    private fun applyKeepScreenOn(status: Pm5Service.Status? = service?.status) {
+        val on = PowerPolicy.keepScreenOn(prefs.keepScreenOn, status?.clientRunning == true, status?.power)
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    private fun askKeepScreenOn() {
+        val choices = PowerPolicy.KeepScreenOn.values()
+        val labels = choices.map {
+            getString(
+                when (it) {
+                    PowerPolicy.KeepScreenOn.WHILE_BUSY -> R.string.screen_on_while_busy
+                    PowerPolicy.KeepScreenOn.ALWAYS -> R.string.screen_on_always
+                    PowerPolicy.KeepScreenOn.NEVER -> R.string.screen_on_never
+                },
+            )
+        }.toTypedArray()
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.keep_screen_on)
+            .setSingleChoiceItems(labels, choices.indexOf(prefs.keepScreenOn)) { d, i ->
+                prefs.keepScreenOn = choices[i]
+                applyKeepScreenOn()
+                d.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
     // ---- options menu --------------------------------------------------------------------------
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
@@ -382,6 +410,7 @@ class MainActivity : AppCompatActivity(), Pm5Service.Ui {
             R.id.action_import -> importLauncher.launch(arrayOf("*/*"))
             R.id.action_font_up -> changeFont(1f)
             R.id.action_font_down -> changeFont(-1f)
+            R.id.action_keep_screen_on -> askKeepScreenOn()
             R.id.action_about -> showAbout()
             else -> return super.onOptionsItemSelected(item)
         }

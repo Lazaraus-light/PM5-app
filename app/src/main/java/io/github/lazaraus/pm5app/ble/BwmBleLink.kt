@@ -55,6 +55,17 @@ class BwmBleLink(private val context: Context, private val listener: Listener) {
         PAIRING_FAILED,
     }
 
+    /**
+     * How fast the BLE connection runs. HIGH (7.5-15 ms interval) is what bulk transfers need,
+     * but keeps the phone's radio busy; LOW (100-125 ms, latency 2) is enough to notice the next
+     * command. Mapped to Android's connection priorities, which the PM5 accepts or adjusts.
+     */
+    enum class Power(val priority: Int) {
+        HIGH(BluetoothGatt.CONNECTION_PRIORITY_HIGH),
+        BALANCED(BluetoothGatt.CONNECTION_PRIORITY_BALANCED),
+        LOW(BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER),
+    }
+
     companion object {
         private const val TAG = "BwmBleLink"
         val SERVICE_UUID: UUID = BwmProtocol.SERVICE_UUID
@@ -83,6 +94,24 @@ class BwmBleLink(private val context: Context, private val listener: Listener) {
     private var connectedThisAttempt = false
     private var dropsAfterConnect = 0
     private var bondingStarted = false
+    private var wantedPower = Power.HIGH
+    private var appliedPower: Power? = null
+
+    /** Ask for a connection speed. Applied now if ready, otherwise as soon as the link is. */
+    fun setPower(power: Power) = handler.post {
+        wantedPower = power
+        applyPower()
+    }
+
+    private fun applyPower() {
+        val g = gatt ?: return
+        if (state != State.READY || appliedPower == wantedPower) return
+        // Only one request may be pending in the stack; if it's refused, the next call retries.
+        if (g.requestConnectionPriority(wantedPower.priority)) {
+            appliedPower = wantedPower
+            Log.i(TAG, "connection priority $wantedPower")
+        }
+    }
 
     // ---- TX path ----------------------------------------------------------
     private val txQueue = LinkedBlockingQueue<ByteArray>()
@@ -189,6 +218,7 @@ class BwmBleLink(private val context: Context, private val listener: Listener) {
         gatt?.let { runCatching { it.disconnect() }; runCatching { it.close() } }
         gatt = null
         mtu = BwmProtocol.DEFAULT_MTU
+        appliedPower = null // a new connection starts at the stack's default
     }
 
     private fun scheduleReconnect(reason: String) {
@@ -342,10 +372,10 @@ class BwmBleLink(private val context: Context, private val listener: Listener) {
                 if (g != gatt || d.uuid != CCCD_UUID) return@post
                 when (status) {
                     BluetoothGatt.GATT_SUCCESS -> {
-                        g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
                         reconnectAttempts = 0
                         dropsAfterConnect = 0
                         setState(State.READY, "ready (MTU $mtu)")
+                        applyPower()
                     }
                     BluetoothGatt.GATT_INSUFFICIENT_AUTHENTICATION,
                     BluetoothGatt.GATT_INSUFFICIENT_ENCRYPTION, 137 /* GATT_AUTH_FAIL */ -> {

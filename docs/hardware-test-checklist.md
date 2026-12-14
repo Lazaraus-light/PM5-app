@@ -54,6 +54,21 @@ Note the MTU from step 1.9: ______
 | 3.5 | Start `hf mf hardnested …` (or `autopwn` on a hardened card), switch to another app for 5 min, come back | Still running / finished; the notification stayed visible | |
 | 3.6 | **ABORT ⏎** during `lf hid reader -@` (continuous) | The loop stops, prompt returns, client still running | |
 
+## 3a. Power when idle
+
+Leave the phone unplugged. Watch the levels with `adb logcat -s Pm5Service:I BwmBleLink:I`
+(lines `power ACTIVE/IDLE/DORMANT` and `connection priority …`).
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 3a.1 | Connect, then leave the prompt untouched for 20 s | Log shows `power IDLE`; the screen turns off at the phone's normal timeout | |
+| 3a.2 | Wait 3 more minutes | Log shows `power DORMANT` and `connection priority LOW` | |
+| 3a.3 | Type `hw ping` | Answers at once (at most a short delay); log shows `power ACTIVE` | |
+| 3a.4 | Run `hf mf hardnested` on saved nonces (offline is fine) and lock the screen | Keeps running to the end; log stays at `ACTIVE` until it finishes | |
+| 3a.5 | ⋮ → **Keep screen on…** → **Always**; idle 1 min | Screen stays on | |
+| 3a.6 | Idle connected for 30 min with the screen off; then `adb shell dumpsys batterystats io.github.lazaraus.pm5app` | No partial wake lock held for most of the 30 min; the phone is not warm | |
+| 3a.7 | 30 min of `hf search` in a loop | Note how warm the phone gets, for comparison with 1.0.0 | |
+
 ## 4. Link robustness
 
 | # | Step | Expected | ✓ |

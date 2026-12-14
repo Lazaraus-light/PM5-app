@@ -13,6 +13,9 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -23,6 +26,9 @@ import com.termux.terminal.TerminalSessionClient
 import io.github.lazaraus.pm5app.ble.BwmBleLink
 import io.github.lazaraus.pm5app.bridge.ClientBridge
 import io.github.lazaraus.pm5app.client.ClientRuntime
+import io.github.lazaraus.pm5app.power.CpuSampler
+import io.github.lazaraus.pm5app.power.PowerPolicy
+import java.io.File
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.concurrent.thread
 
@@ -45,6 +51,8 @@ class Pm5Service : Service(), BwmBleLink.Listener {
         val problem: BwmBleLink.Problem? = null,
         /** BLE only: the device's address. */
         val address: String? = null,
+        /** Current power level; null when not connected. */
+        val power: PowerPolicy.Level? = null,
     ) {
         val bleReady get() = mode == Mode.BLE && linkState == BwmBleLink.State.READY
     }
@@ -63,12 +71,29 @@ class Pm5Service : Service(), BwmBleLink.Listener {
         private const val CHANNEL = "connection"
         private const val NOTIF_ID = 1
         const val ACTION_DISCONNECT = "io.github.lazaraus.pm5app.DISCONNECT"
+        private const val POLL_MS = 2_000L
+        /** Safety net only: the poll renews the wake lock while busy and releases it after. */
+        private const val WAKE_LOCK_TIMEOUT_MS = 60_000L
     }
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var link: BwmBleLink
     private var bridge: ClientBridge? = null
     private var wakeLock: PowerManager.WakeLock? = null
+
+    // ---- power (#15): full speed only while something is happening -------------
+    private val power = PowerPolicy()
+    private var cpuPid = 0
+    private var cpuTicks = 0L
+    private var cpuAt = 0L
+    private val ticksPerSecond by lazy { runCatching { Os.sysconf(OsConstants._SC_CLK_TCK) }.getOrDefault(100L) }
+    private val poll = object : Runnable {
+        override fun run() {
+            sampleClientCpu()
+            evaluatePower()
+            main.postDelayed(this, POLL_MS)
+        }
+    }
 
     var session: TerminalSession? = null; private set
     var status = Status(Mode.NONE, null, "not connected", null, clientRunning = false, preparing = false); private set
@@ -110,7 +135,7 @@ class Pm5Service : Service(), BwmBleLink.Listener {
 
     fun connectBle(address: String, name: String) {
         disconnect()
-        bridge = ClientBridge { link.send(it) }
+        bridge = ClientBridge { activity(); link.send(it) }
         clientPort = bridge!!.clientPort
         update(Mode.BLE, BwmBleLink.State.CONNECTING, "connecting", "$name ($address)", address)
         goForeground()
@@ -160,6 +185,9 @@ class Pm5Service : Service(), BwmBleLink.Listener {
         bridge = null
         link.disconnect()
         clientPort = null
+        main.removeCallbacks(poll)
+        power.reset()
+        cpuPid = 0
         update(Mode.NONE, null, "not connected", null)
         releaseWakeLock()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -205,7 +233,10 @@ class Pm5Service : Service(), BwmBleLink.Listener {
     }
 
     private val sessionProxy = object : TerminalSessionClient {
-        override fun onTextChanged(s: TerminalSession) { ui?.sessionClient?.onTextChanged(s) }
+        override fun onTextChanged(s: TerminalSession) {
+            activity()
+            ui?.sessionClient?.onTextChanged(s)
+        }
         override fun onTitleChanged(s: TerminalSession) { ui?.sessionClient?.onTitleChanged(s) }
         override fun onSessionFinished(s: TerminalSession) {
             if (s === session) {
@@ -232,6 +263,7 @@ class Pm5Service : Service(), BwmBleLink.Listener {
     // ---- BLE link callbacks (BLE thread) -------------------------------------
 
     override fun onLinkData(data: ByteArray) {
+        activity()
         bridge?.toClient(data)
     }
 
@@ -258,7 +290,50 @@ class Pm5Service : Service(), BwmBleLink.Listener {
     // ---- plumbing ------------------------------------------------------------
 
     private fun update(mode: Mode, linkState: BwmBleLink.State?, detail: String, target: String?, address: String? = null) {
-        status = Status(mode, linkState, detail, target, session?.isRunning == true, preparing = false, address = address)
+        status = Status(
+            mode, linkState, detail, target, session?.isRunning == true, preparing = false,
+            address = address, power = if (mode == Mode.NONE) null else status.power,
+        )
+        publish()
+    }
+
+    /** Something happened (any thread). Raises power at once instead of at the next poll. */
+    private fun activity() {
+        if (power.touch(SystemClock.elapsedRealtime())) main.post { evaluatePower() }
+    }
+
+    /** Long local computations (e.g. `hf mf hardnested`) send nothing over the link. */
+    private fun sampleClientCpu() {
+        val pid = session?.takeIf { it.isRunning }?.pid ?: 0
+        if (pid <= 0) { cpuPid = 0; return }
+        val ticks = runCatching { File("/proc/$pid/stat").readText() }.getOrNull()?.let(CpuSampler::cpuTicks) ?: return
+        val now = SystemClock.elapsedRealtime()
+        if (pid == cpuPid) {
+            val percent = CpuSampler.percent(cpuTicks, ticks, now - cpuAt, ticksPerSecond)
+            if (power.cpuBusy(percent)) power.touch(now)
+        }
+        cpuPid = pid; cpuTicks = ticks; cpuAt = now
+    }
+
+    /** Apply the current level to the BLE interval, the wake lock and the UI (main thread). */
+    private fun evaluatePower() {
+        if (status.mode == Mode.NONE) return
+        val level = power.level(SystemClock.elapsedRealtime())
+        if (level == PowerPolicy.Level.ACTIVE) {
+            wakeLock?.acquire(WAKE_LOCK_TIMEOUT_MS) // renews the timeout
+        } else {
+            wakeLock?.let { if (it.isHeld) it.release() }
+        }
+        if (level == status.power) return
+        Log.i(TAG, "power $level")
+        link.setPower(
+            when (level) {
+                PowerPolicy.Level.ACTIVE -> BwmBleLink.Power.HIGH
+                PowerPolicy.Level.IDLE -> BwmBleLink.Power.BALANCED
+                PowerPolicy.Level.DORMANT -> BwmBleLink.Power.LOW
+            },
+        )
+        status = status.copy(power = level)
         publish()
     }
 
@@ -270,7 +345,6 @@ class Pm5Service : Service(), BwmBleLink.Listener {
         }
     }
 
-    @android.annotation.SuppressLint("WakelockTimeout")
     private fun goForeground() {
         ContextCompat.startForegroundService(this, Intent(this, Pm5Service::class.java))
         try {
@@ -281,11 +355,15 @@ class Pm5Service : Service(), BwmBleLink.Listener {
             Log.w(TAG, "startForeground failed: $e")
         }
         if (wakeLock == null) {
+            // Held only while busy (see evaluatePower), so an idle connection lets the phone sleep.
             wakeLock = (getSystemService(Context.POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pm5app:link")
-                // Released in disconnect(); long-running commands must not be cut off by a timeout.
-                .apply { setReferenceCounted(false); acquire() }
+                .apply { setReferenceCounted(false) }
         }
+        // Connecting and the client's start-up are busy; start at full speed.
+        power.touch(SystemClock.elapsedRealtime())
+        main.removeCallbacks(poll)
+        main.post(poll)
     }
 
     private fun releaseWakeLock() {
