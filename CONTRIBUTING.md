@@ -16,7 +16,10 @@ This is the single process document for the repo: how changes get from an idea t
 4. **Checks run.** Once all required checks pass and the branch is up to date with `main`,
    the PR is squash-merged automatically and the branch is deleted.
 
-Nothing can be pushed to `main` directly, and `main` can't be force-pushed or deleted.
+Nothing can be pushed to `main` directly, and `main` can't be force-pushed or deleted. The
+`protect-main` ruleset enforces this, with no bypass, not even for admins. Merges wait for the
+required checks: `automerge.yml` only turns on GitHub's auto-merge, and if that can't be turned
+on it leaves the PR open instead of merging it.
 
 ### Stopping auto-merge
 
@@ -27,6 +30,15 @@ with `WIP:` or `[WIP]`, or marking the PR as a draft. Undo it to turn auto-merge
 
 Dependabot PRs are exempt from the branch-name and issue rules. They auto-merge like any
 other PR once checks pass, so add `no-automerge` to any update you want to review first.
+
+Dependabot covers three ecosystems (`.github/dependabot.yml`): GitHub Actions and Gradle
+weekly, and the proxmark3 submodule monthly. Updates wait 7 days after a release. On top of
+that, **Dependabot alerts** and **security updates** report and fix vulnerable or malicious
+packages. GitHub can't read Gradle files by itself, so the **Dependencies** workflow
+(`dependencies.yml`) resolves the Gradle build and submits the full dependency list,
+transitive packages included, daily and on every PR. Without it the alerts would only cover
+the Actions. Once the repo is public, the same workflow also runs **dependency review** on PRs
+and fails one that adds a package with a known vulnerability of moderate severity or higher.
 
 A version bump also changes the README's dependency badges, which **Checks** verifies with
 `scripts/update-badges.sh --check`. When a Dependabot PR fails there, check out its branch, run
@@ -46,6 +58,28 @@ These names are listed in `.github/rulesets/protect-main.json` and must match th
 
 To add a required check: add the job, add its `name` to the ruleset file, then run
 `scripts/setup-github.sh --settings-only`.
+
+## Repository settings
+
+`scripts/setup-github.sh --settings-only` applies every setting this process relies on: merge
+options, the read-only workflow token, Dependabot, the ruleset, security features and labels.
+`scripts/setup-github.sh --check` changes nothing; it lists what is on and exits 1 if anything
+is missing.
+
+### Before and after making the repo public
+
+GitHub Free turns some protections on only for public repositories. Do this in order:
+
+1. `scripts/setup-github.sh --check`: everything under "Workflow" and "Dependencies" passes.
+   "Gradle dependencies in the dependency graph" turns green after the first **Dependencies**
+   run on `main` (Actions → Dependencies → Run workflow).
+2. Run gitleaks over the whole history, and read the README, docs and issues as a stranger would.
+3. Make the repository public (Settings → General → Danger Zone).
+4. Right away, `scripts/setup-github.sh --settings-only`. This turns on secret scanning, push
+   protection, private vulnerability reporting and CodeQL code scanning.
+5. In Settings → Advanced Security, turn on **Dependabot malware alerts**. There is no API
+   for it.
+6. `scripts/setup-github.sh --check` again: now everything must pass.
 
 ## Running checks locally
 
@@ -104,7 +138,8 @@ Guides live in [`docs/`](docs/): [usage](docs/usage.md), [architecture](docs/arc
 - **PR policy fails:** check the branch name (`42-some-slug`, lowercase), that issue #42 is open,
   and that the description says `Closes #42`. Editing the description re-runs the check.
 - **PR doesn't merge:** check for `no-automerge`, a `WIP` title or draft status, and that the
-  branch is up to date with `main` (use the "Update branch" button).
+  branch is up to date with `main` (use the "Update branch" button). If the **Auto-merge** job
+  failed with "Could not enable auto-merge", run `scripts/setup-github.sh --check`.
 - **Workflows didn't run on `main` after an auto-merge:** merges made with the built-in token
   don't trigger other workflows. Set an `AUTOMERGE_TOKEN` secret (see `automerge.yml`).
 - **"Not pinned" or "PIN_ME" errors:** run `scripts/pin.sh` and commit the result.

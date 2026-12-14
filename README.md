@@ -92,7 +92,7 @@ scripts/stage-pm3-assets.sh   packs dictionaries / resources / Lua into the APK
 scripts/check.sh          project checks (run by CI as "Checks")
 scripts/update-badges.sh  regenerates the README's dependency badges from the version files
 docs/                     usage, architecture, building, testing, hardware checklist
-.github/                  workflows (CI, APK), ruleset, templates, Dependabot, tool pins
+.github/                  workflows (CI, APK, dependency submission), ruleset, templates, Dependabot, tool pins
 ```
 
 ## First-time setup
@@ -105,7 +105,8 @@ docs/                     usage, architecture, building, testing, hardware check
 ## Day-to-day workflow
 
 Issue → branch `<issue>-slug` → PR with `Closes #<issue>` → checks pass → squash auto-merge.
-Details in [CONTRIBUTING.md](CONTRIBUTING.md).
+`main` is protected by a ruleset; `scripts/setup-github.sh --check` verifies the repository
+settings. Details in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Secrets
 

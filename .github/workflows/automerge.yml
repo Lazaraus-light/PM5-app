@@ -53,6 +53,16 @@ jobs:
             exit 0
           fi
 
-          # If checks already passed, enabling auto-merge can fail; merge directly then.
-          gh pr merge --auto --squash "$PR_URL" || gh pr merge --squash "$PR_URL"
-          echo "Auto-merge (squash) enabled."
+          # Enabling auto-merge fails with "clean status" when the PR can already be merged
+          # (all required checks passed): only then merge directly. Any other failure (auto-merge
+          # off in the settings, no ruleset) must not merge, or the checks would be skipped.
+          if out="$(gh pr merge --auto --squash "$PR_URL" 2>&1)"; then
+            echo "Auto-merge (squash) enabled."
+          elif grep -qi 'clean status' <<<"$out"; then
+            gh pr merge --squash "$PR_URL"
+            echo "Already mergeable: merged (squash)."
+          else
+            echo "::error::Could not enable auto-merge, so the PR stays open: $out"
+            echo "Check Settings: 'Allow auto-merge' and the protect-main ruleset (scripts/setup-github.sh --check)."
+            exit 1
+          fi
