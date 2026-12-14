@@ -70,6 +70,8 @@ These names are listed in `.github/rulesets/protect-main.json` and must match th
 | Checks | `ci.yml` | Runs `scripts/check.sh`: unit + PM5/BWM contract tests, Android lint, debug APK build (see [docs/testing.md](docs/testing.md)) |
 | Secret scan | `ci.yml` | gitleaks over the full git history |
 | Workflow lint | `ci.yml` | Actions pinned to SHAs, `actionlint`, `zizmor` |
+| Dependency review | `dependencies.yml` | The PR adds no package with a known vulnerability of moderate severity or higher, on any Gradle classpath (needs the Gradle submission job before it) |
+| Analyze (java-kotlin), Analyze (actions) | `codeql.yml` | CodeQL can build and analyse the Kotlin and the workflows (a Kotlin version CodeQL doesn't support fails here) |
 
 On top of these, the ruleset's **code scanning** rule stops a PR that adds a CodeQL alert of
 high or critical severity. **CodeQL** (`codeql.yml`) analyses the Kotlin, the workflows and
