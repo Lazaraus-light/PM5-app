@@ -15,6 +15,9 @@ This is the single process document for the repo: how changes get from an idea t
 3. **Open a PR** whose description contains `Closes #42`. The PR template already has the line.
 4. **Checks run.** Once all required checks pass and the branch is up to date with `main`,
    the PR is squash-merged automatically and the branch is deleted.
+5. **The issue closes** within the hour. GitHub doesn't apply `Closes #42` to merges made by
+   auto-merge, so `close-linked-issues.yml` closes it with a "Fixed in #PR" comment. To close
+   it right away: Actions → Close linked issues → Run workflow.
 
 Nothing can be pushed to `main` directly, and `main` can't be force-pushed or deleted. The
 `protect-main` ruleset enforces this, with no bypass, not even for admins. Merges wait for the
