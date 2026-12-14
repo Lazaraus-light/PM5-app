@@ -12,6 +12,18 @@ plugins {
 val pm3Root = rootProject.layout.projectDirectory.dir("third_party/proxmark3")
 val pm3Abis = providers.gradleProperty("pm3.abis").get().split(",").map { it.trim() }.filter { it.isNotEmpty() }
 
+// MAJOR.MINOR.PATCH from gradle.properties -> versionCode MAJOR*10000 + MINOR*100 + PATCH,
+// which only ever grows as long as MINOR and PATCH stay below 100.
+val appVersion = providers.gradleProperty("app.version").get()
+val appVersionCode = Regex("""(\d+)\.(\d+)\.(\d+)""").matchEntire(appVersion)?.destructured
+    ?.let { (major, minor, patch) ->
+        require(minor.toInt() < 100 && patch.toInt() < 100) { "app.version $appVersion: MINOR and PATCH must be below 100" }
+        major.toInt() * 10000 + minor.toInt() * 100 + patch.toInt()
+    } ?: error("app.version must be MAJOR.MINOR.PATCH, got '$appVersion'")
+
+// Output files are PM5-debug.apk / PM5-release.apk.
+base { archivesName = "PM5" }
+
 android {
     namespace = "io.github.lazaraus.pm5app"
     compileSdk = 36
@@ -21,8 +33,8 @@ android {
         applicationId = "io.github.lazaraus.pm5app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersion
         ndk { abiFilters += pm3Abis }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -30,6 +42,10 @@ android {
     signingConfigs {
         // Optional real release key, supplied via environment (CI secrets or local shell).
         val ks = System.getenv("PM5_KEYSTORE")
+        // Set by the release workflow on v* tags: never publish a debug-signed release.
+        if (System.getenv("PM5_REQUIRE_RELEASE_KEY") == "true" && (ks.isNullOrBlank() || !file(ks).exists())) {
+            error("PM5_REQUIRE_RELEASE_KEY is set but PM5_KEYSTORE does not point to a keystore")
+        }
         if (!ks.isNullOrBlank() && file(ks).exists()) {
             create("release") {
                 storeFile = file(ks)

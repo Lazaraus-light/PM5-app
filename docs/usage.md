@@ -1,4 +1,4 @@
-# Using PM5 App
+# Using the PM5 app
 
 Related documentation: [README](../README.md) · [Hardware checklist](hardware-test-checklist.md)
 
