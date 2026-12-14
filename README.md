@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/version-1.0.0-35c2a5" alt="Version 1.0.0">
   <img src="https://img.shields.io/badge/Android-8.0+%20(API%2026)-3DDC84?logo=android&logoColor=white" alt="Android 8.0 or later">
   <img src="https://img.shields.io/badge/target%20SDK-36-3DDC84?logo=android&logoColor=white" alt="Target SDK 36">
-  <img src="https://img.shields.io/badge/Kotlin-AGP%20built--in-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin">
+  <img src="https://img.shields.io/badge/Kotlin-2.5.0-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.5.0">
   <img src="https://img.shields.io/badge/AGP-9.5.3-3DDC84?logo=android&logoColor=white" alt="Android Gradle Plugin 9.5.3">
   <img src="https://img.shields.io/badge/Gradle-9.9.4-02303A?logo=gradle&logoColor=white" alt="Gradle 9.9.4">
   <img src="https://img.shields.io/badge/JDK-17-437291?logo=openjdk&logoColor=white" alt="JDK 17">
