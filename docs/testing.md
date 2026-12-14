@@ -32,6 +32,9 @@ Three layers, from fastest to closest to the real hardware:
 - `PairingTest`: passkey validation, weak-passkey rules, random passkey generation, the
   `pairing --on -k` command (nothing else can be injected), the stale-bond decision (a PM5 that
   is off is never mistaken for one), and parsing the client's reply.
+- `PowerPolicyTest`: the 15 s / 3 min level boundaries, waking on the first activity, reset on
+  disconnect, the CPU threshold, the keep-screen-on rule for each setting, parsing
+  `/proc/<pid>/stat` (including process names with spaces and parentheses) and the CPU percentage.
 - `AppPrefsKeysTest`: the settings file and keys and the application ID never change. Changing
   them would make an update forget the paired Proxmark5.
 - `Pm5SimulatorTest`: CRC_A against the ISO 14443-3 vectors, frame reassembly from 20/244/514-byte
@@ -70,10 +73,10 @@ emulator -avd pm5test -no-window -no-audio -partition-size 3072 &
 ./gradlew connectedDebugAndroidTest -Ppm3.abis=arm64-v8a
 ```
 
-Last run: 7/7 passed on an Android 15 arm64 emulator; 27/27 unit and contract tests passed.
+Last run: 7/7 passed on an Android 15 arm64 emulator; 37/37 unit and contract tests passed.
 
 ## What only real hardware can show
 
 The emulator has no BLE peripheral, so `BwmBleLink`'s GATT calls (connect, MTU, CCCD,
-bonding, write flow control, reconnect) and real RF operations are checked with the
+bonding, write flow control, reconnect, connection-priority changes), power use and real RF operations are checked with the
 [hardware checklist](hardware-test-checklist.md).

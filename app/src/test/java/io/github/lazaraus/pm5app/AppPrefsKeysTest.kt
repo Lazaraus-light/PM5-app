@@ -18,6 +18,7 @@ class AppPrefsKeysTest {
         assertEquals("wifi_target", AppPrefs.KEY_WIFI_TARGET)
         assertEquals("font_sp", AppPrefs.KEY_FONT_SP)
         assertEquals("onboarding_done", AppPrefs.KEY_ONBOARDING_DONE)
+        assertEquals("keep_screen_on", AppPrefs.KEY_KEEP_SCREEN_ON)
     }
 
     @Test fun applicationIdNeverChanges() {

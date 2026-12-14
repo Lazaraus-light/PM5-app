@@ -52,7 +52,7 @@ does on a laptop: `hf mf autopwn`, `hf mf hardnested`, Lua scripts, dictionaries
 | Offline client (`data`, file analysis, `hf mf hardnested` on saved nonces, Lua) | Everyone | Working |
 | Quick-command list, extra keys row (ESC/TAB/CTRL/arrows), pinch-to-zoom | Everyone | Working |
 | Share dumps and traces, import key files | Everyone | Working |
-| Keeps running in the background (foreground service + wake lock) for long attacks | Everyone | Working |
+| Keeps running in the background (foreground service) for long attacks; full power only while busy, so an idle connection saves battery and stays cool | Everyone | Working; idle savings need a real-device check |
 
 Not included: the Qt plot window (`data plot`), Python scripts (`script run *.py`), and
 firmware flashing (the PM5 bootloader is USB-only).

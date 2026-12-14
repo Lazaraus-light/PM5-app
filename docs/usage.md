@@ -110,9 +110,30 @@ loaded traces, `hf mf hardnested` on saved nonce files, Lua scripts, and so on.
 | Text size | Pinch, or ⋮ → Larger/Smaller text |
 | Copy text | Long-press and select |
 
-The app keeps the screen on and stays connected in the background while a client is running,
-so long attacks (`hf mf hardnested`, `autopwn`) are not cut off. A notification shows the link
-state and has a **Disconnect** button.
+The app stays connected in the background while a client is running, so long attacks
+(`hf mf hardnested`, `autopwn`) are not cut off. A notification shows the link state and has a
+**Disconnect** button.
+
+### Battery and heat
+
+The app runs at full power only while something is happening: data moving over the link,
+output in the terminal, or the client computing (for example `hf mf hardnested`). Then it uses
+the fastest Bluetooth connection, keeps the phone awake, and keeps the screen on.
+
+| After the last activity | What the app does |
+|---|---|
+| Less than 15 s | Fast Bluetooth connection, phone kept awake, screen kept on |
+| 15 s to 3 min | Normal Bluetooth connection; the phone may sleep and the screen turns off as usual |
+| More than 3 min | Low-power Bluetooth connection |
+
+The connection stays up at every level, and the next command brings it back to full speed at
+once. The first reply after a long pause may take a fraction of a second longer.
+
+To change when the screen stays on, use ⋮ → **Keep screen on…**:
+
+- **While a command is running** (default): on while busy, normal timeout otherwise.
+- **Always while the client runs**: the behaviour of version 1.0.0 and earlier.
+- **Never**: always the normal screen timeout.
 
 ## Files
 

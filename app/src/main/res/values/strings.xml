@@ -15,6 +15,10 @@
     <string name="import_files">Import files…</string>
     <string name="font_up">Larger text</string>
     <string name="font_down">Smaller text</string>
+    <string name="keep_screen_on">Keep screen on…</string>
+    <string name="screen_on_while_busy">While a command is running (saves battery)</string>
+    <string name="screen_on_always">Always while the client runs</string>
+    <string name="screen_on_never">Never</string>
     <string name="about">About</string>
     <string name="share">Share</string>
     <string name="delete">Delete</string>
