@@ -1,0 +1,91 @@
+# Tidies up after merged PRs: closes the issues they linked ("Closes #N") and deletes their
+# branches.
+#
+# Auto-merge is turned on with the workflow token, so the merge itself is made by
+# github-actions. GitHub doesn't reliably apply closing keywords to that merge, doesn't
+# auto-delete its branch, and the merge triggers no workflow (#28, #30). Instead of a
+# long-lived personal access token, this sweeps PRs merged in the last 48 hours every hour.
+# The window keeps an issue that someone reopened on purpose from being closed again.
+name: After merge
+
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: after-merge
+  cancel-in-progress: false
+
+jobs:
+  close:
+    name: Close linked issues
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      pull-requests: read
+    steps:
+      - name: Close issues linked from merged PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Scheduled runs carry no repository details in the event, so look the branch up.
+          BASE="$(gh repo view "$REPO" --json defaultBranchRef --jq .defaultBranchRef.name)"
+          # "PR ISSUE" pairs from PRs merged into the default branch in the last 48 hours.
+          # shellcheck disable=SC2016 # $pr is a jq variable, not a shell one
+          pairs="$(gh pr list -R "$REPO" --state merged --base "$BASE" --limit 50 \
+            --json number,mergedAt,closingIssuesReferences \
+            --jq '.[] | select(.mergedAt > (now - 172800 | todate)) | .number as $pr
+                  | .closingIssuesReferences[] | "\($pr) \(.number)"')"
+          closed=0
+          while read -r pr issue; do
+            [[ -n "$pr" ]] || continue
+            state="$(gh issue view "$issue" -R "$REPO" --json state --jq .state 2>/dev/null || echo MISSING)"
+            if [[ "$state" == "OPEN" ]]; then
+              gh issue close "$issue" -R "$REPO" --reason completed --comment "Fixed in #$pr."
+              echo "Closed #$issue (merged in #$pr)."
+              closed=$((closed + 1))
+            fi
+          done <<<"$pairs"
+          echo "Closed $closed issue(s)."
+
+  delete-branches:
+    name: Delete merged branches
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # delete branches
+      pull-requests: read
+    steps:
+      - name: Delete branches of merged PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          BASE="$(gh repo view "$REPO" --json defaultBranchRef --jq .defaultBranchRef.name)"
+          # "BRANCH HEAD_SHA" of same-repo PRs merged into the default branch in the last 48 hours.
+          rows="$(gh pr list -R "$REPO" --state merged --base "$BASE" --limit 50 \
+            --json headRefName,headRefOid,mergedAt,isCrossRepository \
+            --jq '.[] | select(.mergedAt > (now - 172800 | todate)) | select(.isCrossRepository | not)
+                  | "\(.headRefName) \(.headRefOid)"')"
+          deleted=0
+          while read -r branch head; do
+            [[ -n "$branch" && "$branch" != "$BASE" ]] || continue
+            tip="$(gh api "repos/$REPO/branches/$branch" --jq .commit.sha 2>/dev/null || true)"
+            if [[ -z "$tip" ]]; then
+              continue # already gone
+            elif [[ "$tip" != "$head" ]]; then
+              echo "Kept $branch: it has commits after the merged PR."
+            else
+              gh api -X DELETE "repos/$REPO/git/refs/heads/$branch"
+              echo "Deleted $branch."
+              deleted=$((deleted + 1))
+            fi
+          done <<<"$rows"
+          echo "Deleted $deleted branch(es)."
