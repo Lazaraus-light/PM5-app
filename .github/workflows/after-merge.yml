@@ -77,8 +77,9 @@ jobs:
           deleted=0
           while read -r branch head; do
             [[ -n "$branch" && "$branch" != "$BASE" ]] || continue
-            tip="$(gh api "repos/$REPO/branches/$branch" --jq .commit.sha 2>/dev/null || true)"
-            if [[ -z "$tip" ]]; then
+            # A missing branch makes gh print the error body on stdout: accept only a SHA.
+            tip="$(gh api "repos/$REPO/branches/$branch" --jq .commit.sha 2>/dev/null)" || tip=""
+            if [[ ! "$tip" =~ ^[0-9a-f]{40}$ ]]; then
               continue # already gone
             elif [[ "$tip" != "$head" ]]; then
               echo "Kept $branch: it has commits after the merged PR."
