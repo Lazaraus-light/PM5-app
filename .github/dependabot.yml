@@ -25,6 +25,11 @@ updates:
     groups:
       gradle:
         patterns: ["*"]
+    ignore:
+      # CodeQL can't analyse Kotlin 2.4.30 or later yet (#26). Lift this once it can
+      # (the java-kotlin CodeQL job fails with "Kotlin version … is too recent").
+      - dependency-name: "org.jetbrains.kotlin:kotlin-gradle-plugin"
+        versions: [">= 2.4.30"]
     labels: [dependencies]
 
   # The Iceman proxmark3 client (third_party/proxmark3). Bumps need the PM5

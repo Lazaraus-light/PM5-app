@@ -15,7 +15,8 @@ buildfix-jose4j = "0.9.7"
 buildfix-jdom2 = "2.0.6.1"
 buildfix-commons-lang3 = "3.22.0"
 buildfix-httpclient = "4.5.14"
-buildfix-kotlin-gradle-plugin = "2.5.0"
+# 2.4.21, not 2.5.x: CodeQL's Kotlin extractor supports Kotlin below 2.4.30 (#26).
+buildfix-kotlin-gradle-plugin = "2.4.21"
 
 [libraries]
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
@@ -36,6 +37,14 @@ buildfix-jdom2 = { module = "org.jdom:jdom2", version.ref = "buildfix-jdom2" }
 buildfix-commons-lang3 = { module = "org.apache.commons:commons-lang3", version.ref = "buildfix-commons-lang3" }
 buildfix-httpclient = { module = "org.apache.httpcomponents:httpclient", version.ref = "buildfix-httpclient" }
 buildfix-kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "buildfix-kotlin-gradle-plugin" }
+
+[bundles]
+# Applied as constraints to the build classpath (root build.gradle.kts) and to AGP's lint
+# classpath (app/build.gradle.kts).
+buildfix = [
+    "buildfix-bcprov", "buildfix-bcpkix", "buildfix-bcutil", "buildfix-guava", "buildfix-jose4j",
+    "buildfix-jdom2", "buildfix-commons-lang3", "buildfix-httpclient", "buildfix-kotlin-gradle-plugin",
+]
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
