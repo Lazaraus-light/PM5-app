@@ -23,6 +23,9 @@ fi
 echo "== shell syntax"
 for f in scripts/*.sh; do bash -n "$f"; done
 
+echo "== README badges"
+scripts/update-badges.sh --check
+
 echo "== unit tests, lint, debug build"
 ./gradlew --no-daemon --console=plain \
   -Ppm3.abis="${PM3_ABIS:-arm64-v8a}" \
