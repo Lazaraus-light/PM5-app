@@ -32,6 +32,8 @@ Three layers, from fastest to closest to the real hardware:
 - `PairingTest`: passkey validation, weak-passkey rules, random passkey generation, the
   `pairing --on -k` command (nothing else can be injected), the stale-bond decision (a PM5 that
   is off is never mistaken for one), and parsing the client's reply.
+- `AppPrefsKeysTest`: the settings file and keys and the application ID never change. Changing
+  them would make an update forget the paired Proxmark5.
 - `Pm5SimulatorTest`: CRC_A against the ISO 14443-3 vectors, frame reassembly from 20/244/514-byte
   fragments, CRC error rejection, simulator replies.
 - `UpstreamContractTest`: reads `third_party/proxmark3` and fails if any of these change:
@@ -68,7 +70,7 @@ emulator -avd pm5test -no-window -no-audio -partition-size 3072 &
 ./gradlew connectedDebugAndroidTest -Ppm3.abis=arm64-v8a
 ```
 
-Last run: 7/7 passed on an Android 15 arm64 emulator; 24/24 unit and contract tests passed.
+Last run: 7/7 passed on an Android 15 arm64 emulator; 27/27 unit and contract tests passed.
 
 ## What only real hardware can show
 

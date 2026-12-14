@@ -39,6 +39,8 @@ jobs:
         env:
           REF: ${{ github.ref }}
           REF_NAME: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           ver="$(sed -n 's/^app\.version=//p' gradle.properties)"
@@ -49,6 +51,15 @@ jobs:
           if [[ "$REF" == refs/tags/v* && "$REF_NAME" != "v$ver" ]]; then
             echo "::error::Tag $REF_NAME does not match app.version $ver in gradle.properties. Bump app.version in a PR first."
             exit 1
+          fi
+          # Android refuses an update with a lower versionCode, so a release must be newer than the last one.
+          if [[ "$REF" == refs/tags/v* ]]; then
+            latest="$(gh release view --repo "$REPO" --json tagName --jq .tagName 2>/dev/null || true)"
+            latest="${latest#v}"
+            if [[ -n "$latest" && "$latest" != "$ver" && "$(printf '%s\n%s\n' "$latest" "$ver" | sort -V | tail -1)" != "$ver" ]]; then
+              echo "::error::app.version $ver is not newer than the latest release $latest"
+              exit 1
+            fi
           fi
           echo "version=$ver" >> "$GITHUB_OUTPUT"
 
@@ -68,7 +79,10 @@ jobs:
             exit 0
           fi
           umask 077
-          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_PATH"
+          if ! printf '%s' "$KEYSTORE_B64" | base64 -d > "$KEYSTORE_PATH" || [[ ! -s "$KEYSTORE_PATH" ]]; then
+            echo "::error::PM5_KEYSTORE_BASE64 is not a base64-encoded keystore (see docs/building.md#creating-the-release-key-once)"
+            exit 1
+          fi
 
       - name: Build release APK
         env:
@@ -94,6 +108,13 @@ jobs:
           set -euo pipefail
           apk=app/build/outputs/apk/release/PM5-release.apk
           apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)"
+          aapt2="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f | sort -V | tail -1)"
+          # A different application ID would install as a separate app and lose the user's settings.
+          package="$("$aapt2" dump badging "$apk" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+          if [[ "$package" != "io.github.lazaraus.pm5app" ]]; then
+            echo "::error::applicationId changed to '$package'. Updates would not install over existing installs."
+            exit 1
+          fi
           certs="$("$apksigner" verify --print-certs "$apk")"
           echo "$certs"
           dn="$(sed -n 's/^Signer #1 certificate DN: //p' <<<"$certs")"

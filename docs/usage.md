@@ -62,6 +62,21 @@ passkey prompt appears, a forgotten passkey, too many paired devices, and a link
 dropping. It also has shortcuts to start re-pairing, open Bluetooth settings, and show the
 PM5's Bluetooth settings (`pm5 bwm ble status`).
 
+## Updating the app
+
+Install the new `PM5-<version>.apk` from the [releases](https://github.com/Lazaraus-light/PM5-app/releases)
+over the installed app. You don't need to uninstall first, and you don't have to pair again:
+
+- Android keeps the Bluetooth pairing with the PM5 itself, outside the app.
+- An update keeps the app's settings (the remembered PM5, Wi-Fi address, text size) and your
+  files (dumps, traces, keys).
+- After updating, open the app and tap **Reconnect to …** as usual.
+
+Every release since 1.0.0 is signed with the same key, which is what lets Android update in
+place. **v0.1.0** was a test build signed with a temporary key: uninstall it once before
+installing 1.0.0. Share any dumps you want to keep first. Your Bluetooth pairing survives the
+uninstall: in the pairing guide your PM5 shows as "paired" and connects without the passkey.
+
 ## Connect over Bluetooth
 
 After pairing, **Reconnect to …** on the start screen goes straight to the last device. To
