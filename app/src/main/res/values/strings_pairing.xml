@@ -23,7 +23,7 @@
     <!-- 1. Welcome -->
     <string name="welcome_title">Let\'s connect your Proxmark5</string>
     <string name="welcome_title_repair">Pair or re-pair a Proxmark5</string>
-    <string name="welcome_body">This guide connects the app to a Proxmark5 with the Battery Wireless Module (BWM) over Bluetooth, and then protects it with a passkey.\n\nBefore you start:\n• The BWM is fitted and charged, or the PM5 is on USB power.\n• The PM5 is switched on.\n• The PM5 is within a couple of metres of your phone.\n• No other phone or computer is connected to it over Bluetooth. It accepts one at a time.</string>
+    <string name="welcome_body">This guide connects the app to a Proxmark5 with the Battery Wireless Module (BWM) over Bluetooth, and then protects it with a passkey.\n\nBefore you start:\n• The BWM is fitted and charged, or the PM5 is on USB power.\n• The PM5 is switched on.\n• The PM5 is within a couple of metres of your phone.\n• No other phone or computer is connected to it over Bluetooth. It accepts one at a time.\n\nPaired this phone with the PM5 before, for example before reinstalling the app? It is listed as "paired" and connects without the passkey.</string>
     <string name="welcome_body_repair">Use this to pair a new Proxmark5, or to pair again with one that no longer connects. That can happen after its paired-device list was cleared, after a BWM firmware update, or after this phone\'s Bluetooth pairing was removed.\n\nBefore you start, make sure the PM5 is switched on, nearby, and not connected to another phone or computer.</string>
 
     <!-- 2. Permissions -->

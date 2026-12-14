@@ -60,7 +60,9 @@ The app version is set in one place: `app.version` in `gradle.properties`, as
 `versionName` is `app.version`, and `versionCode` is `MAJOR*10000 + MINOR*100 + PATCH`
 (1.0.0 → 10000, 1.2.3 → 10203), so every release has a higher code than the one before. MINOR
 and PATCH must stay below 100. The release workflow refuses a tag that doesn't match
-`app.version`. How to cut a release: [CONTRIBUTING.md](../CONTRIBUTING.md#releasing).
+`app.version`, a version that is not newer than the latest release, a changed `applicationId`,
+and a missing or debug signing key. Any of these would stop the APK from installing as an
+update over an existing install. How to cut a release: [CONTRIBUTING.md](../CONTRIBUTING.md#releasing).
 
 ## Signing
 
@@ -81,12 +83,15 @@ keytool -genkeypair -v -keystore ~/pm5-release.jks -alias pm5 \
   -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=PM5"
 ```
 
+On macOS, if this fails with "Unable to locate a Java Runtime", the Homebrew JDK is not on
+your `PATH` (it is keg-only). Run it as `/opt/homebrew/opt/openjdk@17/bin/keytool …` instead.
+
 `keytool` asks for a password. The keystore is PKCS12, so the key password is the same as the
 keystore password. Then store it as repository secrets with the GitHub CLI. `gh` prompts for
 each password, so it never appears in your shell history:
 
 ```sh
-base64 -i ~/pm5-release.jks | gh secret set PM5_KEYSTORE_BASE64 -R Lazaraus-light/PM5-app
+test -s ~/pm5-release.jks && base64 -i ~/pm5-release.jks | gh secret set PM5_KEYSTORE_BASE64 -R Lazaraus-light/PM5-app
 gh secret set PM5_KEY_ALIAS -R Lazaraus-light/PM5-app --body pm5
 gh secret set PM5_KEYSTORE_PASSWORD -R Lazaraus-light/PM5-app   # paste the password
 gh secret set PM5_KEY_PASSWORD -R Lazaraus-light/PM5-app        # same password again
@@ -96,7 +101,7 @@ Show the certificate fingerprint. It is public, and every release's notes print 
 can check an APK with `apksigner verify --print-certs PM5-<version>.apk`:
 
 ```sh
-keytool -list -v -keystore ~/pm5-release.jks -alias pm5 | grep SHA256
+keytool -list -v -keystore ~/pm5-release.jks -alias pm5 | grep SHA256   # same full path on macOS if needed
 ```
 
 ### Signing locally

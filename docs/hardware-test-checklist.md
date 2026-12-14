@@ -85,6 +85,18 @@ Note the MTU from step 1.9: ______
 | 6.2 | ⋮ → Connect over Wi-Fi → `192.168.4.1:18888` (or the LAN IP) | Prompt shows a tcp: connection; `hw version` OK | |
 | 6.3 | `hw ping --len 2000` | OK, noticeably faster than BLE | |
 
+## 7. Updating keeps the pairing
+
+Needs two signed releases, e.g. the current one and the next.
+
+| # | Step | Expected | ✓ |
+|---|---|---|---|
+| 7.1 | With version N installed, paired (pairing on) and a dump saved, install version N+1 over it | Android offers **Update**, not a conflict; no uninstall needed | |
+| 7.2 | Open the app | No pairing guide; the start screen offers **Reconnect to …** | |
+| 7.3 | **Reconnect** | Connects with **no** passkey prompt; `hw version` shows the new client | |
+| 7.4 | ⋮ → Files | The dump from 7.1 is still there | |
+| 7.5 | Uninstall, reinstall, run the guide and pick the PM5 | Listed as "paired"; connects without the passkey | |
+
 ## Result
 
 | Phone / Android version | PM5 firmware (`hw version`) | App version | Date | Result |

@@ -4,33 +4,50 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 
-/** App settings shared by the terminal screen and the pairing wizard. No secrets are stored here. */
+/**
+ * App settings shared by the terminal screen and the pairing guide. No secrets are stored here.
+ *
+ * Updates keep these settings, so users never have to pair again after an update. The file
+ * name and keys below are therefore permanent (pinned by AppPrefsKeysTest): renaming one would
+ * make an updated app forget the user's Proxmark5. To change one, add a migration that copies
+ * the old value.
+ */
 class AppPrefs(context: Context) {
-    private val p: SharedPreferences = context.getSharedPreferences("pm5", Context.MODE_PRIVATE)
+
+    companion object {
+        const val FILE = "pm5"
+        const val KEY_LAST_ADDRESS = "last_addr"
+        const val KEY_LAST_NAME = "last_name"
+        const val KEY_WIFI_TARGET = "wifi_target"
+        const val KEY_FONT_SP = "font_sp"
+        const val KEY_ONBOARDING_DONE = "onboarding_done"
+    }
+
+    private val p: SharedPreferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     var lastAddress: String?
-        get() = p.getString("last_addr", null)
-        set(v) = p.edit { putString("last_addr", v) }
+        get() = p.getString(KEY_LAST_ADDRESS, null)
+        set(v) = p.edit { putString(KEY_LAST_ADDRESS, v) }
 
     var lastName: String
-        get() = p.getString("last_name", null) ?: "Proxmark5"
-        set(v) = p.edit { putString("last_name", v) }
+        get() = p.getString(KEY_LAST_NAME, null) ?: "Proxmark5"
+        set(v) = p.edit { putString(KEY_LAST_NAME, v) }
 
     var wifiTarget: String?
-        get() = p.getString("wifi_target", null)
-        set(v) = p.edit { putString("wifi_target", v) }
+        get() = p.getString(KEY_WIFI_TARGET, null)
+        set(v) = p.edit { putString(KEY_WIFI_TARGET, v) }
 
     var fontSp: Float
-        get() = p.getFloat("font_sp", 12f)
-        set(v) = p.edit { putFloat("font_sp", v) }
+        get() = p.getFloat(KEY_FONT_SP, 12f)
+        set(v) = p.edit { putFloat(KEY_FONT_SP, v) }
 
-    /** The first-start pairing wizard has been completed or skipped. */
+    /** The first-start pairing guide has been completed or skipped. */
     var onboardingDone: Boolean
-        get() = p.getBoolean("onboarding_done", false)
-        set(v) = p.edit { putBoolean("onboarding_done", v) }
+        get() = p.getBoolean(KEY_ONBOARDING_DONE, false)
+        set(v) = p.edit { putBoolean(KEY_ONBOARDING_DONE, v) }
 
     fun rememberDevice(address: String, name: String) = p.edit {
-        putString("last_addr", address)
-        putString("last_name", name)
+        putString(KEY_LAST_ADDRESS, address)
+        putString(KEY_LAST_NAME, name)
     }
 }
