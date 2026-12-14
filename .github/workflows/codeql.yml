@@ -59,7 +59,8 @@ jobs:
           set -euo pipefail
           ndk="$(sed -n 's/.*ndkVersion = "\([^"]*\)".*/\1/p' app/build.gradle.kts)"
           [[ -n "$ndk" ]] || { echo "::error::ndkVersion not found in app/build.gradle.kts"; exit 1; }
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" >/dev/null
+          # `yes` dies of SIGPIPE when sdkmanager stops reading; that is not a failure.
+          { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" >/dev/null
 
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
