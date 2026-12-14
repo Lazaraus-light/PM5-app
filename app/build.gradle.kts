@@ -111,6 +111,14 @@ dependencies {
     implementation(libs.termux.terminal.view)
     implementation(libs.termux.terminal.emulator)
 
+    // AGP runs lint with its own classpath, which the root buildscript constraints don't
+    // reach; raise the same vulnerable packages there (#26).
+    constraints {
+        libs.bundles.buildfix.get().forEach { lib ->
+            add("androidLintTool", lib) { because("Dependabot alert on the older version (#21, #26)") }
+        }
+    }
+
     testImplementation(libs.junit)
     androidTestImplementation(libs.junit)
     androidTestImplementation(libs.androidx.test.runner)

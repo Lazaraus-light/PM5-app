@@ -226,9 +226,11 @@ if $do_check; then
   for r in pull_request required_status_checks non_fast_forward deletion required_linear_history; do
     if [[ " $rules " == *" $r "* ]]; then pass "$default_branch enforces $r"; else fail "$default_branch does not enforce $r"; fi
   done
-  check "ruleset requires PR policy, Checks, Secret scan, Workflow lint" api "/rules/branches/$default_branch" \
-    --jq '[.[] | select(.type == "required_status_checks") | .parameters.required_status_checks[].context]
-          | (index("PR policy") and index("Checks") and index("Secret scan") and index("Workflow lint")) != null'
+  # Every check the ruleset file lists must be required on the live branch.
+  want="$(sed -n 's/.*"context": *"\([^"]*\)".*/\1/p' .github/rulesets/protect-main.json | paste -sd, -)"
+  check "ruleset requires: $want" api "/rules/branches/$default_branch" \
+    --jq "[.[] | select(.type == \"required_status_checks\") | .parameters.required_status_checks[].context] as \$have
+          | (\"$want\" | split(\",\")) | all(. as \$w | \$have | index(\$w) != null)"
   if [[ "$private" != "true" ]]; then
     check "PRs blocked by new high/critical CodeQL alerts (ruleset)" api "/rules/branches/$default_branch" \
       --jq 'any(.[]; .type == "code_scanning")'
