@@ -82,7 +82,10 @@ On top of these, the ruleset's **code scanning** rule stops a PR that adds a Cod
 high or critical severity. **CodeQL** (`codeql.yml`) analyses the Kotlin, the workflows and
 `tools/` on every PR, on `main` and weekly. It uses GitHub's *advanced* setup, because the
 one-click default setup can't install the NDK that the Android build needs to configure
-(#22). Leave default setup off: GitHub rejects advanced results while it is on.
+(#22). Leave default setup off: GitHub rejects advanced results while it is on. The Kotlin
+job caches Gradle's downloads (saved by `main`, read by PRs), because Maven Central answers
+shared runners with *429 Too Many Requests*. If a download still fails, the compile step
+retries once after 90 s (#36). If it fails anyway, rerun the failed job.
 
 To add a required check: add the job, add its `name` to the ruleset file, then run
 `scripts/setup-github.sh --settings-only`.

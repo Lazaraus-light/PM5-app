@@ -62,15 +62,41 @@ jobs:
           # `yes` dies of SIGPIPE when sdkmanager stops reading; that is not a failure.
           { yes || true; } | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" >/dev/null
 
+      # Caches the Gradle wrapper and downloaded dependencies, so a run doesn't fetch the whole
+      # build from Maven Central, which rate-limits shared runners with 429 (#36). Only main
+      # saves the cache; PRs restore it read-only. 'basic' is the open-source provider (plain
+      # GitHub Actions cache). Compiled outputs are not cached: CodeQL must see the compiler run.
+      - name: Cache Gradle dependencies
+        if: matrix.build-mode == 'manual'
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          add-job-summary: never
+
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           queries: security-extended
 
+      # A download error (429, reset, timeout) gets one retry after a pause. A compile error
+      # fails at once.
       - name: Compile the app (Kotlin only, no native client)
         if: matrix.build-mode == 'manual'
-        run: ./gradlew --no-daemon --no-build-cache --console=plain :app:compileDebugKotlin :app:compileDebugUnitTestKotlin
+        run: |
+          set -uo pipefail
+          log="$RUNNER_TEMP/compile.log"
+          compile() {
+            ./gradlew --no-daemon --no-build-cache --console=plain \
+              :app:compileDebugKotlin :app:compileDebugUnitTestKotlin 2>&1 | tee "$log"
+          }
+          compile && exit 0
+          if grep -qE '429|Too Many Requests|Could not (resolve|GET|HEAD|download)|Connection reset|Read timed out|connect timed out' "$log"; then
+            echo "::warning::Dependency download failed; retrying once in 90 s"
+            sleep 90
+            compile && exit 0
+          fi
+          exit 1
 
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
